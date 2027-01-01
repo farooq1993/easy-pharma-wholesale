@@ -884,6 +884,7 @@
         "{{ product.id }}": {
             name: "{{ product.name|escapejs }}",
             pack: "{{ product.pack_size|escapejs }}",
+            unitsPerStrip: parseInt("{{ product.units_per_strip|default:1 }}", 10) || 1,
             stripsPerBox: parseInt("{{ product.strips_per_box|default:1 }}", 10) || 1,
             hsn: "{{ product.hsn_code|default:''|escapejs }}",
             gst: parseFloat("{{ product.gst_rate }}") || 12.00,
@@ -1101,7 +1102,7 @@
         const unitSelect = document.getElementById("entrySaleRateUnit");
         const hint = document.getElementById("entrySaleRateHint");
         const prodId = document.getElementById("entryProdId")?.value;
-        const factor = Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1);
+        const factor = Math.max(1, (parseInt(productCatalog[prodId]?.unitsPerStrip, 10) || 1) * (parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1));
         const isBox = unitSelect && unitSelect.value === "BOX";
         if (unitSelect) {
             const boxOption = unitSelect.querySelector('option[value="BOX"]');
@@ -1263,7 +1264,7 @@
         
         const srateVal = parseFloat(document.getElementById("entrySrate").value);
         const saleRateUnit = document.getElementById("entrySaleRateUnit")?.value || "UNIT";
-        const saleRateFactor = Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1);
+        const saleRateFactor = Math.max(1, (parseInt(productCatalog[prodId].unitsPerStrip, 10) || 1) * (parseInt(productCatalog[prodId].stripsPerBox, 10) || 1));
         // Persist Sale Rate in the product base unit; convert BOX input to per-unit rate.
         const enteredSaleRate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
         const srate = saleRateUnit === "BOX" ? (enteredSaleRate / saleRateFactor) : enteredSaleRate;
