@@ -1,4 +1,4 @@
-# Align inherited tenant fields with TenantModel's serialized field definition.
+# Align inherited tenant fields with the concrete names Django assigns to each model.
 from django.db import migrations, models
 import django.db.models.deletion
 
@@ -16,7 +16,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="%(class)s_records",
+                related_name="industryprofile_records",
                 to="wholesaleApp.tenant",
             ),
         ),
@@ -27,7 +27,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="%(class)s_records",
+                related_name="productattributedefinition_records",
                 to="wholesaleApp.tenant",
             ),
         ),
@@ -38,7 +38,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="%(class)s_records",
+                related_name="productattributevalue_records",
                 to="wholesaleApp.tenant",
             ),
         ),
