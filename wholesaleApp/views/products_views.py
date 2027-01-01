@@ -502,6 +502,8 @@ def product_edit(request, pk):
     schedules = ScheduleMaster.objects.filter(status=True, is_deleted=False).order_by('name')
     custom_attributes = ProductAttributeDefinition.objects.filter(is_active=True).order_by('sort_order', 'name')
     attribute_values = {item.attribute_id: item.value for item in ProductAttributeValue.objects.filter(product=product)}
+    for attribute in custom_attributes:
+        attribute.current_value = attribute_values.get(attribute.pk)
     
     if request.method == 'POST':
         name = request.POST.get('name')
