@@ -1,63 +1,40 @@
 {% extends 'includes/base.html' %}
 
-{% block title %}{{ page_title }}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-password-toggle]').forEach(function (button) {
-        button.addEventListener('click', function () {
-            const input = document.getElementById(button.dataset.passwordToggle);
-            if (!input) return;
+{% block title %}{{ page_title }}{% endblock %}
 
-            const showing = input.type === 'text';
-            input.type = showing ? 'password' : 'text';
-
-            const icon = button.querySelector('i');
-            if (icon) {
-                icon.classList.toggle('bi-eye', showing);
-                icon.classList.toggle('bi-eye-slash', !showing);
-            }
-            const label = showing ? 'Show password' : 'Hide password';
-            button.setAttribute('aria-label', label);
-            button.setAttribute('title', label);
-        });
-    });
-
-    const mode = document.getElementById('ownerMode');
-    const newFields = document.getElementById('newOwnerFields');
-    const existingFields = document.getElementById('existingOwnerFields');
-    const currentFields = document.getElementById('currentOwnerFields');
-    const ownerSelect = document.getElementById('ownerUserId');
-    if (!mode) return;
-
-    function syncOwnerMode() {
-        const value = mode.value;
-        newFields.classList.toggle('d-none', value !== 'new');
-        existingFields.classList.toggle('d-none', value !== 'existing');
-        currentFields.classList.toggle('d-none', value !== 'current');
-        newFields.querySelectorAll('input').forEach(input => {
-            input.required = value === 'new';
-        });
-        if (ownerSelect) ownerSelect.required = value === 'existing';
-    }
-    mode.addEventListener('change', syncOwnerMode);
-    syncOwnerMode();
-});
-</script>
-
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/tenant-form.css' %}">
 {% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0 rounded-4 max-width-700 mx-auto">
-    <div class="card-header bg-white py-3 border-bottom-0">
+<div class="card shadow-sm border-0 rounded-4 tenant-form-card mx-auto">
+    <div class="card-header bg-white py-3 border-bottom-0 tenant-form-header">
         <h5 class="mb-0 text-primary fw-bold">
             <i class="bi bi-building-gear"></i> {{ page_title }}
         </h5>
     </div>
-    <div class="card-body">
-        <form method="POST">
+    <div class="card-body tenant-form-body">
+        <form method="POST" class="tenant-edit-form" novalidate>
+            <div class="tenant-form-intro mb-4">
+                <div>
+                    <div class="tenant-eyebrow">{% if tenant.pk %}FIRM SETTINGS{% else %}NEW FIRM{% endif %}</div>
+                    <h5 class="mb-1">{% if tenant.pk %}Business information{% else %}Set up business information{% endif %}</h5>
+                    <p class="mb-0">{% if tenant.pk %}Update the firm's details and operational preferences.{% else %}Add the business, tax and operational details for this tenant.{% endif %}</p>
+                </div>
+                {% if tenant.pk %}<span class="tenant-status-pill"><i class="bi bi-building"></i> Tenant #{{ tenant.pk }}</span>{% endif %}
+            </div>
             {% csrf_token %}
             
+            {% if not tenant.pk %}
+            <section class="tenant-section tenant-owner-section mb-4">
+                <div class="tenant-section-heading">
+                    <div>
+                        <h6>Owner account</h6>
+                        <p>Create or assign the login account for this new firm.</p>
+                    </div>
+                    <span class="tenant-section-icon"><i class="bi bi-person-lock"></i></span>
+                </div>
             <div class="border rounded-3 p-3 mb-3 bg-light">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                     <div>
@@ -109,8 +86,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
                 <div id="currentOwnerFields" class="form-text d-none">The currently logged-in user will be assigned as the tenant Owner.</div>
             </div>
+            </section>
+            {% endif %}
 
-            <div class="row g-3 mb-3">
+            <section class="tenant-section mb-4">
+                <div class="tenant-section-heading">
+                    <div><h6>Business identity</h6><p>Firm name and registered business address.</p></div>
+                    <span class="tenant-section-icon"><i class="bi bi-building"></i></span>
+                </div>
+                <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <label class="form-label text-muted small fw-bold">Short Tenant Identifier <span class="text-danger">*</span></label>
                     <input type="text" name="name" class="form-control" value="{{ tenant.name|default:'' }}" placeholder="e.g. main_shop" required>
@@ -120,8 +104,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     <label class="form-label text-muted small fw-bold">Legal Business Name <span class="text-danger">*</span></label>
                     <input type="text" name="company_name" class="form-control" value="{{ tenant.company_name|default:'' }}" placeholder="e.g. EasyPharma Wholesale Pvt Ltd" required>
                 </div>
-            </div>
+                </div>
+            </section>
 
+            <section class="tenant-section mb-4">
+                <div class="tenant-section-heading">
+                    <div><h6>Contact details</h6><p>Where the firm can be reached.</p></div>
+                    <span class="tenant-section-icon"><i class="bi bi-geo-alt"></i></span>
+                </div>
             <div class="mb-3">
                 <label class="form-label text-muted small fw-bold">Business Address</label>
                 <textarea name="address" class="form-control" rows="3" placeholder="Full physical address">{{ tenant.address|default:'' }}</textarea>
@@ -154,6 +144,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>
 
+            </section>
+
+            <section class="tenant-section mb-4">
+                <div class="tenant-section-heading">
+                    <div><h6>Tax &amp; compliance</h6><p>GST registration and applicable drug licence information.</p></div>
+                    <span class="tenant-section-icon"><i class="bi bi-receipt"></i></span>
+                </div>
             <div class="row g-3 mb-4">
                 <div class="col-md-6">
                     <label class="form-label text-muted small fw-bold">GSTIN (Tax Registration)</label>
@@ -180,6 +177,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>
 
+            </section>
+
+            <section class="tenant-section mb-4">
+                <div class="tenant-section-heading">
+                    <div><h6>Business configuration</h6><p>Industry and billing mode used by this firm.</p></div>
+                    <span class="tenant-section-icon"><i class="bi bi-sliders"></i></span>
+                </div>
             <div class="mb-4">
                 <label class="form-label text-muted small fw-bold" for="tenantIndustry">Business Industry <span class="text-danger">*</span></label>
                 {% if tenant.pk %}
@@ -216,7 +220,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 <label class="form-check-label text-muted small fw-bold" for="isActiveSwitch">Is Active (Tenant is operational)</label>
             </div>
 
-            <div class="d-flex gap-2 justify-content-end">
+            </section>
+
+            <div class="tenant-form-actions d-flex gap-2 justify-content-end">
                 <button type="submit" class="btn btn-success px-4 rounded-pill">Save Tenant Firm</button>
                 <a href="{% url 'tenant_list' %}" class="btn btn-secondary px-4 rounded-pill">Cancel</a>
             </div>
