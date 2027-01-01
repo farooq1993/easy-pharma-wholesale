@@ -333,16 +333,28 @@ def HomeView(request):
         if deficit > 0:
             purchase_req_forecast += (deficit * p_rate)
             
-    # ---------------- EXPIRY ALERTS (EXPIRED + NEAR EXPIRY < 90 DAYS) ----------------
-    expiry_limit_date = today + timedelta(days=90)
+    # ---------------- SINGLE EXPIRY ALERT WIDGET ----------------
+    allowed_expiry_days = (30, 60, 90, 120)
+    try:
+        expiry_days = int(request.GET.get('expiry_days', 90))
+    except (TypeError, ValueError):
+        expiry_days = 90
+    if expiry_days not in allowed_expiry_days:
+        expiry_days = 90
+
+    expiry_limit_date = today + timedelta(days=expiry_days)
     expiring_batches = ProductBatch.objects.filter(
+        expiry_date__gte=today,
         expiry_date__lte=expiry_limit_date,
         quantity__gt=0
-    ).select_related('product').order_by('expiry_date')
+    ).select_related('product').order_by('expiry_date', 'product__name')
 
     expiring_soon = []
-    for b in expiring_batches[:15]:
-        days_left = (b.expiry_date - today).days if b.expiry_date else 0
+    expiring_stock_value = Decimal('0.00')
+    for b in expiring_batches:
+        days_left = (b.expiry_date - today).days
+        batch_value = Decimal(str(b.quantity or 0)) * Decimal(str(b.mrp or 0))
+        expiring_stock_value += batch_value
         expiring_soon.append({
             'product_name': b.product.name,
             'pack_size': b.product.pack_size,
@@ -350,11 +362,13 @@ def HomeView(request):
             'stock': int(b.quantity) if b.quantity == int(b.quantity) else float(b.quantity),
             'expiry_date': b.expiry_date,
             'days_left': days_left,
-            'is_expired': days_left <= 0,
+            'is_expired': False,
             'mrp': float(b.mrp),
-            'sale_rate': float(b.sale_rate)
+            'sale_rate': float(b.sale_rate),
+            'stock_value': float(batch_value),
         })
-    expiring_soon_count = expiring_batches.count()
+    expiring_soon_count = len(expiring_soon)
+    pending_orders_count = SalesInvoice.objects.filter(status='Pending').count()
 
     context = {
         'sales_forecast': sales_forecast,
@@ -374,6 +388,9 @@ def HomeView(request):
         'area_wise_orders': area_wise_orders,
         'expiring_soon': expiring_soon,
         'expiring_soon_count': expiring_soon_count,
+        'expiry_days': expiry_days,
+        'expiry_stock_value': float(expiring_stock_value),
+        'pending_orders_count': pending_orders_count,
         'low_stock_alerts': low_stock_alerts,
         'total_outstanding': total_outstanding,
         'overdue_amount': total_outstanding * 0.4,
