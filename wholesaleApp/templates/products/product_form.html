@@ -360,7 +360,7 @@
                             <select class="form-select" id="attribute_{{ attribute.pk }}" name="attribute_{{ attribute.pk }}" {% if attribute.is_required %}required{% endif %}>
                                 <option value="">Select {{ attribute.name }}</option>
                                 {% for option in attribute.options %}
-                                <option value="{{ option }}" {% if attribute_values|get_item:attribute.pk == option %}selected{% endif %}>{{ option }}</option>
+                                <option value="{{ option }}" {% if attribute.current_value == option %}selected{% endif %}>{{ option }}</option>
                                 {% endfor %}
                             </select>
                             {% elif attribute.data_type == "boolean" %}
