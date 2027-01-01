@@ -181,6 +181,28 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
 
             <div class="mb-4">
+                <label class="form-label text-muted small fw-bold" for="tenantIndustry">Business Industry <span class="text-danger">*</span></label>
+                {% if tenant.pk %}
+                <select id="tenantIndustry" class="form-select" disabled>
+                {% else %}
+                <select name="industry" id="tenantIndustry" class="form-select" required>
+                {% endif %}
+                    <option value="pharma" {% if tenant.industry|default:'pharma' == 'pharma' or form_data.industry == 'pharma' %}selected{% endif %}>Pharmaceuticals</option>
+                    <option value="fmcg" {% if tenant.industry == 'fmcg' or form_data.industry == 'fmcg' %}selected{% endif %}>FMCG</option>
+                    <option value="electronics" {% if tenant.industry == 'electronics' or form_data.industry == 'electronics' %}selected{% endif %}>Electronics</option>
+                    <option value="garments" {% if tenant.industry == 'garments' or form_data.industry == 'garments' %}selected{% endif %}>Garments &amp; Apparel</option>
+                    <option value="hardware" {% if tenant.industry == 'hardware' or form_data.industry == 'hardware' %}selected{% endif %}>Hardware &amp; Building Materials</option>
+                    <option value="general" {% if tenant.industry == 'general' or form_data.industry == 'general' %}selected{% endif %}>General Wholesale</option>
+                    <option value="other" {% if tenant.industry == 'other' or form_data.industry == 'other' %}selected{% endif %}>Other</option>
+                </select>
+                {% if tenant.pk %}
+                <div class="form-text">Industry cannot be changed after tenant creation. Contact an administrator for a planned industry migration.</div>
+                {% else %}
+                <div class="form-text">This selection configures the modules and master fields available to this business.</div>
+                {% endif %}
+            </div>
+
+            <div class="mb-4">
                 <label class="form-label text-muted small fw-bold">Business Mode</label>
                 <select name="business_mode" class="form-select" required>
                     <option value="Wholesale" {% if tenant.business_mode|default:'Wholesale' == 'Wholesale' %}selected{% endif %}>Wholesale Only</option>
