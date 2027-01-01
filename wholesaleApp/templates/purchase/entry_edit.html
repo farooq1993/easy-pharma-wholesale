@@ -817,7 +817,7 @@
         const wrate = parseFloat(item.wholesaleRate) || 0;
         const rateC = parseFloat(item.rateC) || 0;
 
-        const baseTaxable = qty * prate;
+        const baseTaxable = qty * enteredPrate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -837,7 +837,7 @@
                     ${item.expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${item.expiryReal}">
                 </td>
-                <td class="fw-bold">${qty}</td>
+                <td class="fw-bold">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">+${freeQty}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
@@ -854,7 +854,8 @@
                     <input type="hidden" name="sale_rate[]" value="${srate.toFixed(2)}">
                     <input type="hidden" name="wholesale_rate[]" value="${wrate.toFixed(2)}">
                     <input type="hidden" name="rate_c[]" value="${rateC.toFixed(2)}">
-                    <input type="hidden" name="quantity[]" value="${qty}">
+                    <input type="hidden" name="quantity[]" value="${qty}"
+                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">>
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
@@ -1039,7 +1040,8 @@
     }
 
     function recalcEntryBar() {
-        const prate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const prate = enteredPrate / purchaseFactor;
         const wrateEl = document.getElementById("entryWrate");
         const srateEl = document.getElementById("entrySrate");
         const rateCEl = document.getElementById("entryRateC");
@@ -1091,6 +1093,8 @@
         }
 
         const qty = parseInt(document.getElementById("entryQty").value) || 0;
+        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
+        const purchaseFactor = purchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1) : 1;
         const freeQty = parseInt(document.getElementById("entryFree").value) || 0;
         if (qty <= 0 && freeQty <= 0) {
             showToast("Total Quantity (Billed Qty or Free Qty) must be greater than 0.", "warning");
