@@ -9,3 +9,4 @@ from wholesaleApp.models.logs import ActivityLog
 from wholesaleApp.models.scheme import SchemeMaster
 from wholesaleApp.models.financial_year import FinancialYear, is_date_in_closed_fy
 from wholesaleApp.models.expense import ExpenseCategory, Expense
+from wholesaleApp.models.master_config import IndustryProfile, ProductAttributeDefinition
