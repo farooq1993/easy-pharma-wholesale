@@ -1,9 +1,11 @@
 {% extends 'includes/base.html' %}
+{% load static %}
 
 {% block title %}Product Master{% endblock %}
 {% block page_title %}Product Master (Item Catalog){% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/master_responsive.css' %}">
 
 <!-- Header & Quick Actions -->
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
@@ -75,7 +77,7 @@
 <!-- Table Card -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" style="font-size: 0.88rem;">
+        <table class="table table-hover align-middle mb-0 master-responsive-table" style="font-size: 0.88rem;">
             <thead class="table-light border-bottom text-uppercase text-muted" style="font-size: 0.76rem; letter-spacing: 0.5px;">
                 <tr>
                     <th class="ps-3 py-3">{% if is_pharma %}Medicine / Brand{% else %}Item Name{% endif %}</th>
@@ -93,20 +95,20 @@
             <tbody>
                 {% for product in page_obj %}
                 <tr>
-                    <td class="ps-3">
+                    <td class="ps-3"><span class="master-mobile-label">Medicine / Item</span>
                         <strong class="text-dark">{{ product.name }}</strong>
                     </td>
-                    <td>
+                    <td><span class="master-mobile-label">Company</span>
                         <span class="badge bg-light text-dark border">{{ product.company.name|default:"-" }}</span>
                     </td>
-                    <td>
+                    <td><span class="master-mobile-label">Composition</span>
                         <small class="text-muted">{{ product.drug_composition.name|default:"-" }}</small>
                     </td>
-                    <td>{{ product.product_type.name|default:"-" }}</td>
-                    <td><span class="fw-bold text-primary">{{ product.pack_size|default:"-" }}</span></td>
-                    <td><code class="text-dark">{{ product.hsn_code|default:"-" }}</code></td>
-                    <td>{{ product.gst_rate }}%</td>
-                    <td>{{ product.min_stock }}</td>
+                    <td><span class="master-mobile-label">Type</span>{{ product.product_type.name|default:"-" }}</td>
+                    <td><span class="master-mobile-label">Pack size</span><span class="fw-bold text-primary">{{ product.pack_size|default:"-" }}</span></td>
+                    <td><span class="master-mobile-label">HSN</span><code class="text-dark">{{ product.hsn_code|default:"-" }}</code></td>
+                    <td><span class="master-mobile-label">GST</span>{{ product.gst_rate }}%</td>
+                    <td><span class="master-mobile-label">Min stock</span>{{ product.min_stock }}</td>
                     <td>
                         {% if product.status %}
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Active</span>
