@@ -1,14 +1,36 @@
-from django.test import TestCase
+from django.test import TestCase, RequestFactory
+from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from django.urls import reverse
 from django.contrib.auth.models import User
 from wholesaleApp.models import (
     CompanyMaster, DrugMaster, ProductTypeMaster, ProductMaster,
     SupplierMaster, ProductBatch, PurchaseOrder, PurchaseOrderItem,
     PurchaseEntry, PurchaseEntryItem, AreaMaster, SubareaMaster, CustomerMaster,
-    SalesInvoice, SalesInvoiceItem
+    SalesInvoice, SalesInvoiceItem, Tenant
 )
+from wholesaleApp.models.tenant import set_current_tenant
+from wholesaleApp.middleware import TenantMiddleware
 
-class MasterDataTests(TestCase):
+
+class TenantAwareTestCase(TestCase):
+    """Give each test an isolated tenant and preserve its context across requests."""
+
+    def setUp(self):
+        super().setUp()
+        self.tenant = Tenant.objects.create(
+            name=f"test-{self.__class__.__name__.lower()}",
+            company_name="Test Pharmacy",
+            is_active=True,
+        )
+        set_current_tenant(self.tenant)
+
+    def tearDown(self):
+        set_current_tenant(None)
+        super().tearDown()
+
+
+class MasterDataTests(TenantAwareTestCase):
     def setUp(self):
         self.user = User.objects.create_superuser(username="admin_master", password="password123")
         self.client.force_login(self.user)
@@ -56,8 +78,9 @@ class MasterDataTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
-class PurchaseModuleTests(TestCase):
+class PurchaseModuleTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_purchase", password="password123")
         self.client.force_login(self.user)
         # Create base master data
@@ -151,8 +174,9 @@ class PurchaseModuleTests(TestCase):
         self.assertEqual(float(self.supplier.opening_balance), 1008.00)
 
 
-class AreaMasterTests(TestCase):
+class AreaMasterTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_area", password="password123")
         self.client.force_login(self.user)
         self.area = AreaMaster.objects.create(city="Mumbai", code="MUM")
@@ -173,8 +197,9 @@ class AreaMasterTests(TestCase):
         self.assertEqual(AreaMaster.objects.filter(city="Thane").count(), 1)
 
 
-class SalesModuleTests(TestCase):
+class SalesModuleTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_sales", password="password123")
         self.client.force_login(self.user)
         # Create base master data
@@ -308,10 +333,13 @@ class SalesModuleTests(TestCase):
 from django.contrib.auth.models import User
 from wholesaleApp.models.permissions import AppGroupModule, AppFeature, UserFeaturePermission
 
-class PermissionMatrixTests(TestCase):
+class PermissionMatrixTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         # Create a test employee user
         self.employee = User.objects.create_user(username="ramesh", password="password123")
+        self.employee.profile.tenant = self.tenant
+        self.employee.profile.save()
         
         # Seed permissions
         from wholesaleApp.views.security_helpers import seed_default_permissions
@@ -405,8 +433,9 @@ class PermissionMatrixTests(TestCase):
         self.assertEqual(response.status_code, 200) # Access granted!
 
 
-class UserManagementCRUDTests(TestCase):
+class UserManagementCRUDTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.employee = User.objects.create_user(username="ramesh", password="password123")
         self.owner = User.objects.create_superuser(username="owner", password="password")
 
@@ -456,9 +485,12 @@ class UserManagementCRUDTests(TestCase):
         self.assertEqual(User.objects.filter(username="suresh_edit").count(), 0)
 
 
-class AuthAndReportsTests(TestCase):
+class AuthAndReportsTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_user(username="biller", password="password123")
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
         
         # Seed permissions
         from wholesaleApp.views.security_helpers import seed_default_permissions
@@ -1011,13 +1043,16 @@ class PurchaseEntryCrudTests(TestCase):
         self.assertEqual(batch.quantity, 0)
 
 
-class SalesPaymentAndLedgerTests(TestCase):
+class SalesPaymentAndLedgerTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         from django.contrib.auth.models import User
         from wholesaleApp.models import CustomerMaster, ProductMaster, ProductBatch, AreaMaster
         from decimal import Decimal
         
         self.user = User.objects.create_user(username="testoperator", password="pwd")
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
         
         # Setup matrix / permissions
         from wholesaleApp.views.security_helpers import seed_default_permissions
@@ -1385,8 +1420,9 @@ class SalesPaymentAndLedgerTests(TestCase):
         self.assertNotContains(response_other, "Test Retailer")
 
 
-class MultiTenantRBACTests(TestCase):
+class MultiTenantRBACTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         from wholesaleApp.views.security_helpers import seed_default_permissions
         seed_default_permissions()
 
@@ -1395,11 +1431,13 @@ class MultiTenantRBACTests(TestCase):
         
         # 2. Tenant Shop Owner User
         self.tenant_owner = User.objects.create_user(username="shop_owner", password="password123")
+        self.tenant_owner.profile.tenant = self.tenant
         self.tenant_owner.profile.role = "Owner"
         self.tenant_owner.profile.save()
 
         # 3. Staff Salesman User
         self.salesman = User.objects.create_user(username="salesman_john", password="password123")
+        self.salesman.profile.tenant = self.tenant
         self.salesman.profile.role = "Salesman"
         self.salesman.profile.save()
 
