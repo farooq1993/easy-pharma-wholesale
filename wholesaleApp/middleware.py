@@ -16,7 +16,8 @@ class TenantMiddleware:
             return None
 
     def __call__(self, request):
-        # Clear any context left by an earlier request before resolving this one.
+        # Preserve an outer context used by nested requests and Django tests.
+        previous_tenant = get_current_tenant()
         set_current_tenant(None)
         tenant = None
         user = getattr(request, "user", None)
@@ -58,4 +59,4 @@ class TenantMiddleware:
         try:
             return self.get_response(request)
         finally:
-            set_current_tenant(None)
+            set_current_tenant(previous_tenant)
