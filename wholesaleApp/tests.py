@@ -1,15 +1,39 @@
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import RequestFactory
+from django.http import HttpResponse
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.contrib.auth.middleware import AuthenticationMiddleware
 from wholesaleApp.models import (
     CompanyMaster, DrugMaster, ProductTypeMaster, ProductMaster,
     SupplierMaster, ProductBatch, PurchaseOrder, PurchaseOrderItem,
     PurchaseEntry, PurchaseEntryItem, AreaMaster, SubareaMaster, CustomerMaster,
-    SalesInvoice, SalesInvoiceItem
+    SalesInvoice, SalesInvoiceItem, Tenant
 )
+from wholesaleApp.models.tenant import get_current_tenant
+from wholesaleApp.middleware import TenantMiddleware
 
-class MasterDataTests(TestCase):
+
+class TenantAwareTestCase(TestCase):
     def setUp(self):
+        super().setUp()
+        self.tenant = Tenant.objects.create(
+            name=f\"test-tenant-{self.__class__.__name__.lower()}\",
+            company_name=\"Test Pharmacy\",
+            is_active=True,
+        )
+        set_current_tenant(self.tenant)
+
+    def tearDown(self):
+        set_current_tenant(None)
+        super().tearDown()
+
+
+class MasterDataTests(TenantAwareTestCase):
+    def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_master", password="password123")
         self.client.force_login(self.user)
         # Create master data
@@ -56,8 +80,9 @@ class MasterDataTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
-class PurchaseModuleTests(TestCase):
+class PurchaseModuleTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_purchase", password="password123")
         self.client.force_login(self.user)
         # Create base master data
@@ -151,8 +176,9 @@ class PurchaseModuleTests(TestCase):
         self.assertEqual(float(self.supplier.opening_balance), 1008.00)
 
 
-class AreaMasterTests(TestCase):
+class AreaMasterTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_area", password="password123")
         self.client.force_login(self.user)
         self.area = AreaMaster.objects.create(city="Mumbai", code="MUM")
@@ -173,8 +199,9 @@ class AreaMasterTests(TestCase):
         self.assertEqual(AreaMaster.objects.filter(city="Thane").count(), 1)
 
 
-class SalesModuleTests(TestCase):
+class SalesModuleTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_sales", password="password123")
         self.client.force_login(self.user)
         # Create base master data
@@ -308,8 +335,9 @@ class SalesModuleTests(TestCase):
 from django.contrib.auth.models import User
 from wholesaleApp.models.permissions import AppGroupModule, AppFeature, UserFeaturePermission
 
-class PermissionMatrixTests(TestCase):
+class PermissionMatrixTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         # Create a test employee user
         self.employee = User.objects.create_user(username="ramesh", password="password123")
         
@@ -405,8 +433,9 @@ class PermissionMatrixTests(TestCase):
         self.assertEqual(response.status_code, 200) # Access granted!
 
 
-class UserManagementCRUDTests(TestCase):
+class UserManagementCRUDTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.employee = User.objects.create_user(username="ramesh", password="password123")
         self.owner = User.objects.create_superuser(username="owner", password="password")
 
@@ -456,8 +485,9 @@ class UserManagementCRUDTests(TestCase):
         self.assertEqual(User.objects.filter(username="suresh_edit").count(), 0)
 
 
-class AuthAndReportsTests(TestCase):
+class AuthAndReportsTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_user(username="biller", password="password123")
         
         # Seed permissions
@@ -2490,3 +2520,76 @@ class PublicUserCreationTests(TestCase):
         self.assertEqual(self.client.session.get('active_tenant_id'), tenant.id)
 
 
+
+
+
+class TenantIsolationSecurityTests(TestCase):
+    def setUp(self):
+        set_current_tenant(None)
+        self.tenant_a = Tenant.objects.create(name="security-tenant-a", company_name="Tenant A")
+        self.tenant_b = Tenant.objects.create(name="security-tenant-b", company_name="Tenant B")
+        self.user_a = User.objects.create_user(username="security-user-a", password="pass12345")
+        self.user_a.profile.tenant = self.tenant_a
+        self.user_a.profile.save()
+
+    def tearDown(self):
+        set_current_tenant(None)
+
+    def test_tenant_manager_returns_no_rows_without_context(self):
+        set_current_tenant(self.tenant_a)
+        SupplierMaster.objects.create(
+            name="Private Supplier", mobile="9000000001", city="City", state="State"
+        )
+        set_current_tenant(None)
+        self.assertEqual(SupplierMaster.objects.count(), 0)
+        self.assertEqual(SupplierMaster.unfiltered_objects.count(), 1)
+
+    def test_tenant_model_rejects_implicit_tenant_without_context(self):
+        set_current_tenant(None)
+        with self.assertRaises(ValidationError):
+            SupplierMaster.objects.create(
+                name="Unscoped Supplier", mobile="9000000002", city="City", state="State"
+            )
+
+    def test_tenant_model_rejects_cross_tenant_save(self):
+        set_current_tenant(self.tenant_b)
+        supplier = SupplierMaster(
+            tenant=self.tenant_a,
+            name="Foreign Supplier",
+            mobile="9000000003",
+            city="City",
+            state="State",
+        )
+        with self.assertRaises(ValidationError):
+            supplier.save()
+
+    def test_middleware_rejects_tenant_id_not_accessible_to_user(self):
+        factory = RequestFactory()
+        request = factory.get("/")
+        request.user = self.user_a
+        request.session = {"active_tenant_id": self.tenant_b.pk}
+        captured = {}
+
+        def get_response(req):
+            captured["tenant"] = req.tenant
+            return HttpResponse("ok")
+
+        response = TenantMiddleware(get_response)(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(captured["tenant"].pk, self.tenant_a.pk)
+        self.assertEqual(request.session["active_tenant_id"], self.tenant_a.pk)
+
+    def test_middleware_leaves_unassigned_regular_user_without_tenant(self):
+        user = User.objects.create_user(username="security-user-no-tenant", password="pass12345")
+        request = RequestFactory().get("/")
+        request.user = user
+        request.session = {"active_tenant_id": self.tenant_a.pk}
+        captured = {}
+
+        def get_response(req):
+            captured["tenant"] = req.tenant
+            return HttpResponse("ok")
+
+        TenantMiddleware(get_response)(request)
+        self.assertIsNone(captured["tenant"])
+        self.assertNotIn("active_tenant_id", request.session)
