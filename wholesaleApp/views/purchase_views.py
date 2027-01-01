@@ -305,36 +305,35 @@ def purchase_entry_create(request):
             disc_pct = Decimal(discounts[i]) if discounts[i] else Decimal('0.00')
             total_val = Decimal(totals[i])
             
-            # 1. Create Purchase Entry Item
+            product = ProductMaster.objects.get(pk=prod_id, is_deleted=False)
+            unit_value = (request.POST.getlist('purchase_unit[]')[i] if i < len(request.POST.getlist('purchase_unit[]')) else 'UNIT').upper()
+            purchase_unit = 'BOX' if unit_value == 'BOX' else 'STRIP'
+            strips_per_box = max(1, int(product.strips_per_box or 1))
+            factor = strips_per_box if purchase_unit == 'BOX' else 1
+            stock_qty = Decimal(qty + free_qty) * Decimal(factor)
+            # Rates are stored per strip; bill total remains based on entered unit rate.
+            pr_per_strip = pr_val / Decimal(factor)
+            sr_per_strip = sr_val / Decimal(factor)
+            wr_per_strip = wr_val / Decimal(factor)
+            rc_per_strip = rc_val / Decimal(factor)
+
             PurchaseEntryItem.objects.create(
-                purchase_entry=entry,
-                product_id=prod_id,
-                batch_number=batch_no,
-                expiry_date=exp_date,
-                mrp=mrp_val,
-                purchase_rate=pr_val,
-                sale_rate=sr_val,
-                wholesale_rate=wr_val,
-                rate_c=rc_val,
-                quantity=qty,
-                free_quantity=free_qty,
-                discount_percentage=disc_pct,
-                total_amount=total_val
+                purchase_entry=entry, product=product, batch_number=batch_no,
+                expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
+                sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
+                quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
+                free_unit=purchase_unit, strips_per_box_snapshot=strips_per_box,
+                stock_quantity=stock_qty, discount_percentage=disc_pct, total_amount=total_val
             )
-            
-            # 2. Update/Create Batch Inventory Stock
+
             batch, created = ProductBatch.objects.get_or_create(
-                product_id=prod_id,
-                batch_number=batch_no,
-                expiry_date=exp_date,
-                mrp=mrp_val,
-                purchase_rate=pr_val,
-                sale_rate=sr_val,
-                defaults={'quantity': 0, 'wholesale_rate': wr_val, 'rate_c': rc_val}
+                product=product, batch_number=batch_no, expiry_date=exp_date,
+                mrp=mrp_val, purchase_rate=pr_per_strip, sale_rate=sr_per_strip,
+                defaults={'quantity': 0, 'wholesale_rate': wr_per_strip, 'rate_c': rc_per_strip}
             )
-            batch.quantity += (qty + free_qty)
-            batch.wholesale_rate = wr_val
-            batch.rate_c = rc_val
+            batch.quantity += stock_qty
+            batch.wholesale_rate = wr_per_strip
+            batch.rate_c = rc_per_strip
             batch.save()
             
         # 3. Update Supplier balance if Credit type
@@ -437,7 +436,8 @@ def purchase_entry_edit(request, pk):
                     purchase_rate=item.purchase_rate,
                     sale_rate=item.sale_rate
                 )
-                batch.quantity -= (item.quantity + item.free_quantity)
+                old_stock_qty = item.stock_quantity or Decimal(item.quantity + item.free_quantity)
+                batch.quantity = max(Decimal('0'), batch.quantity - old_stock_qty)
                 batch.save()
             except ProductBatch.DoesNotExist:
                 pass
@@ -490,36 +490,35 @@ def purchase_entry_edit(request, pk):
             disc_pct = Decimal(discounts[i]) if discounts[i] else Decimal('0.00')
             total_val = Decimal(totals[i])
             
-            # Create Purchase Entry Item
+            product = ProductMaster.objects.get(pk=prod_id, is_deleted=False)
+            unit_value = (request.POST.getlist('purchase_unit[]')[i] if i < len(request.POST.getlist('purchase_unit[]')) else 'UNIT').upper()
+            purchase_unit = 'BOX' if unit_value == 'BOX' else 'STRIP'
+            strips_per_box = max(1, int(product.strips_per_box or 1))
+            factor = strips_per_box if purchase_unit == 'BOX' else 1
+            stock_qty = Decimal(qty + free_qty) * Decimal(factor)
+            # Rates are stored per strip; bill total remains based on entered unit rate.
+            pr_per_strip = pr_val / Decimal(factor)
+            sr_per_strip = sr_val / Decimal(factor)
+            wr_per_strip = wr_val / Decimal(factor)
+            rc_per_strip = rc_val / Decimal(factor)
+
             PurchaseEntryItem.objects.create(
-                purchase_entry=entry,
-                product_id=prod_id,
-                batch_number=batch_no,
-                expiry_date=exp_date,
-                mrp=mrp_val,
-                purchase_rate=pr_val,
-                sale_rate=sr_val,
-                wholesale_rate=wr_val,
-                rate_c=rc_val,
-                quantity=qty,
-                free_quantity=free_qty,
-                discount_percentage=disc_pct,
-                total_amount=total_val
+                purchase_entry=entry, product=product, batch_number=batch_no,
+                expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
+                sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
+                quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
+                free_unit=purchase_unit, strips_per_box_snapshot=strips_per_box,
+                stock_quantity=stock_qty, discount_percentage=disc_pct, total_amount=total_val
             )
-            
-            # Update/Create Batch Inventory Stock
+
             batch, created = ProductBatch.objects.get_or_create(
-                product_id=prod_id,
-                batch_number=batch_no,
-                expiry_date=exp_date,
-                mrp=mrp_val,
-                purchase_rate=pr_val,
-                sale_rate=sr_val,
-                defaults={'quantity': 0, 'wholesale_rate': wr_val, 'rate_c': rc_val}
+                product=product, batch_number=batch_no, expiry_date=exp_date,
+                mrp=mrp_val, purchase_rate=pr_per_strip, sale_rate=sr_per_strip,
+                defaults={'quantity': 0, 'wholesale_rate': wr_per_strip, 'rate_c': rc_per_strip}
             )
-            batch.quantity += (qty + free_qty)
-            batch.wholesale_rate = wr_val
-            batch.rate_c = rc_val
+            batch.quantity += stock_qty
+            batch.wholesale_rate = wr_per_strip
+            batch.rate_c = rc_per_strip
             batch.save()
             
         # 6. Update Supplier balance if new type is Credit
