@@ -2490,3 +2490,73 @@ class PublicUserCreationTests(TestCase):
         self.assertEqual(self.client.session.get('active_tenant_id'), tenant.id)
 
 
+class TenantIsolationSecurityTests(TestCase):
+    def setUp(self):
+        set_current_tenant(None)
+        self.tenant_a = Tenant.objects.create(name="security-tenant-a", company_name="Tenant A")
+        self.tenant_b = Tenant.objects.create(name="security-tenant-b", company_name="Tenant B")
+        self.user_a = User.objects.create_user(username="security-user-a", password="pass12345")
+        self.user_a.profile.tenant = self.tenant_a
+        self.user_a.profile.save()
+
+    def tearDown(self):
+        set_current_tenant(None)
+
+    def test_tenant_manager_returns_no_rows_without_context(self):
+        set_current_tenant(self.tenant_a)
+        SupplierMaster.objects.create(
+            name="Private Supplier", mobile="9000000001", city="City", state="State"
+        )
+        set_current_tenant(None)
+        self.assertEqual(SupplierMaster.objects.count(), 0)
+        self.assertEqual(SupplierMaster.unfiltered_objects.count(), 1)
+
+    def test_tenant_model_rejects_implicit_tenant_without_context(self):
+        set_current_tenant(None)
+        with self.assertRaises(ValidationError):
+            SupplierMaster.objects.create(
+                name="Unscoped Supplier", mobile="9000000002", city="City", state="State"
+            )
+
+    def test_tenant_model_rejects_cross_tenant_save(self):
+        set_current_tenant(self.tenant_b)
+        supplier = SupplierMaster(
+            tenant=self.tenant_a,
+            name="Foreign Supplier",
+            mobile="9000000003",
+            city="City",
+            state="State",
+        )
+        with self.assertRaises(ValidationError):
+            supplier.save()
+
+    def test_middleware_rejects_tenant_id_not_accessible_to_user(self):
+        factory = RequestFactory()
+        request = factory.get("/")
+        request.user = self.user_a
+        request.session = {"active_tenant_id": self.tenant_b.pk}
+        captured = {}
+
+        def get_response(req):
+            captured["tenant"] = req.tenant
+            return HttpResponse("ok")
+
+        response = TenantMiddleware(get_response)(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(captured["tenant"].pk, self.tenant_a.pk)
+        self.assertEqual(request.session["active_tenant_id"], self.tenant_a.pk)
+
+    def test_middleware_leaves_unassigned_regular_user_without_tenant(self):
+        user = User.objects.create_user(username="security-user-no-tenant", password="pass12345")
+        request = RequestFactory().get("/")
+        request.user = user
+        request.session = {"active_tenant_id": self.tenant_a.pk}
+        captured = {}
+
+        def get_response(req):
+            captured["tenant"] = req.tenant
+            return HttpResponse("ok")
+
+        TenantMiddleware(get_response)(request)
+        self.assertIsNone(captured["tenant"])
+        self.assertNotIn("active_tenant_id", request.session)
