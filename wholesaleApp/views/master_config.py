@@ -12,8 +12,8 @@ def master_configuration(request):
     if not has_feature_access(request.user, "product_view"):
         messages.error(request, "You do not have permission to view Master Configuration.")
         return redirect("home")
-    profile = IndustryProfile.objects.filter(tenant=getattr(request, "tenant", None)).first()
-    attributes = ProductAttributeDefinition.objects.filter(is_active=True)
+    tenant = getattr(request, "tenant", None)\n    profile = IndustryProfile.objects.filter(tenant=tenant).first()
+    attributes = ProductAttributeDefinition.objects.filter(is_active=True, tenant=tenant)
     if request.method == "POST":
         if not has_feature_access(request.user, "product_edit"):
             messages.error(request, "You do not have permission to update Master Configuration.")
@@ -23,7 +23,7 @@ def master_configuration(request):
             messages.error(request, "Select a valid industry.")
             return redirect("master_configuration")
         if profile is None:
-            profile = IndustryProfile( industry=industry, display_name=request.POST.get("display_name", "").strip(), is_configured=True)
+            profile = IndustryProfile(tenant=tenant, industry=industry, display_name=request.POST.get("display_name", "").strip(), is_configured=True)
         else:
             profile.industry = industry
             profile.display_name = request.POST.get("display_name", "").strip()
@@ -71,7 +71,7 @@ def product_attribute_toggle(request, pk):
     if not has_feature_access(request.user, "product_edit"):
         messages.error(request, "You do not have permission to update product attributes.")
         return redirect("master_configuration")
-    attribute = get_object_or_404(ProductAttributeDefinition, pk=pk)
+    attribute = get_object_or_404(ProductAttributeDefinition, pk=pk, tenant=getattr(request, "tenant", None))
     attribute.is_active = not attribute.is_active
     attribute.save(update_fields=["is_active", "updated_at"])
     messages.success(request, "Attribute status updated.")
