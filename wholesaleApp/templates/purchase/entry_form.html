@@ -1261,7 +1261,8 @@
             return;
         }
 
-        const prate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const prate = enteredPrate / purchaseFactor;
         if (prate < 0) {
             showToast("Purchase Rate cannot be negative.", "warning");
             document.getElementById("entryPrate").focus();
@@ -1280,10 +1281,12 @@
         const srate = saleRateUnit === "BOX" ? (enteredSaleRate / saleRateFactor) : enteredSaleRate;
 
         const wrateVal = parseFloat(document.getElementById("entryWrate").value);
-        const wrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (prate * 1.05);
+        const enteredWrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (enteredPrate * 1.05);
+        const wrate = enteredWrate / purchaseFactor;
 
         const rateCVal = parseFloat(document.getElementById("entryRateC").value);
-        const rateC = (!isNaN(rateCVal) && rateCVal > 0) ? rateCVal : 0.00;
+        const enteredRateC = (!isNaN(rateCVal) && rateCVal > 0) ? rateCVal : 0.00;
+        const rateC = enteredRateC / purchaseFactor;
 
         // Calc line totals (GST reduced by discount)
         const baseTaxable = qty * enteredPrate;
@@ -1312,12 +1315,12 @@
                 <td class="fw-bold fs-6">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">${freeQty > 0 ? '+' + freeQty : '-'}</td>
                 <td><span class="badge bg-warning bg-opacity-25 text-dark fw-bold">${gstPct}%</span></td>
-                <td class="fw-semibold">₹${prate.toFixed(2)}</td>
+                <td class="fw-semibold">₹${enteredPrate.toFixed(2)}</td>
                 <td class="text-danger fw-semibold">${discPct > 0 ? discPct + '%' : '-'}</td>
                 <td class="fw-bold text-primary">₹${taxableAfterDisc.toFixed(2)}</td>
                 <td class="fw-semibold text-primary">₹${srate.toFixed(2)}</td>
-                <td class="fw-semibold text-info">₹${wrate.toFixed(2)}</td>
-                <td class="fw-semibold text-success">₹${rateC.toFixed(2)}</td>
+                <td class="fw-semibold text-info">₹${enteredWrate.toFixed(2)}</td>
+                <td class="fw-semibold text-success">₹${enteredRateC.toFixed(2)}</td>
                 <td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success fs-6">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
@@ -2598,7 +2601,7 @@
         const srateVal = parseFloat(item.sale_rate);
         const srate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
 
-        const baseTaxable = qty * prate;
+        const baseTaxable = qty * enteredPrate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -2638,6 +2641,7 @@
                     <input type="hidden" name="sale_rate[]" value="${srate.toFixed(2)}">
                     <input type="hidden" name="wholesale_rate[]" value="${wrate.toFixed(2)}">
                     <input type="hidden" name="quantity[]" value="${qty}">
+                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
