@@ -353,7 +353,7 @@ def HomeView(request):
     expiring_stock_value = Decimal('0.00')
     for b in expiring_batches:
         days_left = (b.expiry_date - today).days
-        batch_value = Decimal(str(b.quantity or 0)) * Decimal(str(b.mrp or 0))
+        batch_value = Decimal(str(b.quantity or 0)) * Decimal(str(b.sale_rate or 0))
         expiring_stock_value += batch_value
         expiring_soon.append({
             'product_name': b.product.name,
