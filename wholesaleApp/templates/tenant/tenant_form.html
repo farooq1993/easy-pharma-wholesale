@@ -3,6 +3,25 @@
 {% block title %}{{ page_title }}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-password-toggle]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const input = document.getElementById(button.dataset.passwordToggle);
+            if (!input) return;
+
+            const showing = input.type === 'text';
+            input.type = showing ? 'password' : 'text';
+
+            const icon = button.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('bi-eye', showing);
+                icon.classList.toggle('bi-eye-slash', !showing);
+            }
+            const label = showing ? 'Show password' : 'Hide password';
+            button.setAttribute('aria-label', label);
+            button.setAttribute('title', label);
+        });
+    });
+
     const mode = document.getElementById('ownerMode');
     const newFields = document.getElementById('newOwnerFields');
     const existingFields = document.getElementById('existingOwnerFields');
@@ -58,11 +77,21 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold">Password <span class="text-danger">*</span></label>
-                        <input type="password" name="owner_password" class="form-control" autocomplete="new-password" minlength="8" placeholder="Minimum 8 characters">
+                        <div class="input-group">
+                            <input type="password" id="ownerPassword" name="owner_password" class="form-control" autocomplete="new-password" minlength="8" placeholder="Minimum 8 characters">
+                            <button class="btn btn-outline-secondary" type="button" data-password-toggle="ownerPassword" aria-label="Show password" title="Show password">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold">Confirm Password <span class="text-danger">*</span></label>
-                        <input type="password" name="owner_password_confirm" class="form-control" autocomplete="new-password" minlength="8" placeholder="Confirm password">
+                        <div class="input-group">
+                            <input type="password" id="ownerPasswordConfirm" name="owner_password_confirm" class="form-control" autocomplete="new-password" minlength="8" placeholder="Confirm password">
+                            <button class="btn btn-outline-secondary" type="button" data-password-toggle="ownerPasswordConfirm" aria-label="Show confirm password" title="Show confirm password">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <div id="existingOwnerFields" class="row g-3 d-none">
