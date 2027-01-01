@@ -1,5 +1,5 @@
-{% load static %}
 {% extends 'includes/base.html' %}
+{% load static %}
 
 {% block title %}{{ page_title }}{% endblock %}
 
@@ -16,7 +16,7 @@
         </h5>
     </div>
     <div class="card-body tenant-form-body">
-        <form method="POST" class="tenant-edit-form" novalidate>
+        <form method="POST" class="tenant-edit-form">
             <div class="tenant-form-intro mb-4">
                 <div>
                     <div class="tenant-eyebrow">{% if tenant.pk %}FIRM SETTINGS{% else %}NEW FIRM{% endif %}</div>
