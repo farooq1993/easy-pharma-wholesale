@@ -4,10 +4,27 @@
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
+<style>
+.master-form-card{max-width:100%;min-width:0}
+.master-form-card .form-control,.master-form-card .form-select{min-height:42px}
+.master-form-actions{display:flex;flex-wrap:wrap;gap:.65rem}
+@media(max-width:767.98px){
+.master-form-card{border-radius:12px!important}
+.master-form-card .card-header{padding:.85rem 1rem!important;gap:.65rem;flex-wrap:wrap}
+.master-form-card .card-body{padding:1rem!important}
+.master-form-card .form-control,.master-form-card .form-select{min-height:46px;font-size:16px}
+.master-form-card .row.g-4,.master-form-card .row.g-3{--bs-gutter-y:1rem}
+.master-form-actions{position:sticky;bottom:.35rem;z-index:5;display:grid;grid-template-columns:1fr 1.4fr;padding:.65rem;background:rgba(255,255,255,.97);border:1px solid #e5eaf1;border-radius:12px;box-shadow:0 5px 20px rgba(15,23,42,.1)}
+.master-form-actions .btn{min-height:44px;width:100%;padding-inline:.55rem;font-size:.88rem}
+.master-form-card .form-text{font-size:.78rem}
+.master-form-card .form-check.form-switch{padding-top:.85rem!important;padding-bottom:.85rem!important}
+}
+@media(max-width:360px){.master-form-actions{grid-template-columns:1fr}}
+</style>
 
 <div class="row justify-content-center">
     <div class="col-lg-8">
-        <div class="card shadow-sm">
+        <div class="card shadow-sm master-form-card">
             <div class="card-header bg-white">
                 <h5 class="mb-0">{{ page_title }}</h5>
             </div>
@@ -23,7 +40,7 @@
                         </div>
                     </div>
                     
-                    <div class="mt-5">
+                    <div class="mt-5 master-form-actions">
                         <button type="submit" class="btn btn-primary btn-lg px-5">Save Product Type</button>
                         <a href="{% url 'type_list' %}" class="btn btn-secondary btn-lg px-5">Cancel</a>
                     </div>

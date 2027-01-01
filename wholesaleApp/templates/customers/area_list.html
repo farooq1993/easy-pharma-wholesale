@@ -4,11 +4,12 @@
 {% block page_title %}Area & Subarea Master{% endblock %}
 
 {% block content %}
+<style>.master-mobile-label{display:none}@media(max-width:767.98px){.master-responsive-table{min-width:0}.master-responsive-table thead{display:none}.master-responsive-table,.master-responsive-table tbody,.master-responsive-table tr,.master-responsive-table td{display:block;width:100%}.master-responsive-table tbody{padding:.55rem}.master-responsive-table tbody tr{margin-bottom:.65rem;padding:.4rem .7rem;border:1px solid #e5eaf1;border-radius:11px;background:#fff}.master-responsive-table tbody td{display:flex;justify-content:space-between;gap:.7rem;padding:.45rem 0!important;border:0;border-bottom:1px solid #f0f2f5;text-align:right;overflow-wrap:anywhere}.master-responsive-table tbody td:last-child{border:0;justify-content:flex-end}.master-responsive-table .master-mobile-label{display:inline-block;flex:0 0 38%;text-align:left;color:#64748b;font-size:.7rem;font-weight:700;text-transform:uppercase}.master-responsive-table tbody td:first-child{display:block;text-align:left}.master-responsive-table tbody td:first-child .master-mobile-label,.master-responsive-table tbody td:last-child .master-mobile-label{display:none}.master-list-card .card-header{flex-wrap:wrap;gap:.6rem}.master-list-card .card-header .btn{width:100%}}</style>
 
 <div class="row g-4">
     <!-- Area Master Column -->
     <div class="col-lg-6">
-        <div class="card shadow-sm">
+        <div class="card shadow-sm master-list-card">
             <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                 <h5 class="mb-0 text-primary"><i class="bi bi-geo-alt"></i> Areas / Cities ({{ areas.count }})</h5>
                 <a href="{% url 'area_create' %}" class="btn btn-sm btn-primary">
@@ -16,7 +17,7 @@
                 </a>
             </div>
             <div class="card-body p-0">
-                <table class="table table-hover mb-0">
+                <table class="table table-hover mb-0 master-responsive-table">
                     <thead class="table-light">
                         <tr>
                             <th>City / Area Name</th>
@@ -27,8 +28,8 @@
                     <tbody>
                         {% for area in areas %}
                         <tr>
-                            <td><strong>{{ area.city }}</strong></td>
-                            <td><code class="text-dark">{{ area.code|default:"-" }}</code></td>
+                            <td><span class="master-mobile-label">Area</span><strong>{{ area.city }}</strong></td>
+                            <td><span class="master-mobile-label">Code</span><code class="text-dark">{{ area.code|default:"-" }}</code></td>
                             <td class="text-center">
                                 <a href="{% url 'area_edit' area.pk %}" class="btn btn-sm btn-outline-primary me-1">
                                     <i class="bi bi-pencil"></i>
@@ -70,8 +71,8 @@
                     <tbody>
                         {% for sub in subareas %}
                         <tr>
-                            <td><strong>{{ sub.name }}</strong></td>
-                            <td><span class="badge bg-light text-dark border">{{ sub.area.city }}</span></td>
+                            <td><span class="master-mobile-label">Subarea</span><strong>{{ sub.name }}</strong></td>
+                            <td><span class="master-mobile-label">Parent area</span><span class="badge bg-light text-dark border">{{ sub.area.city }}</span></td>
                             <td class="text-center">
                                 <a href="{% url 'subarea_edit' sub.pk %}" class="btn btn-sm btn-outline-primary me-1">
                                     <i class="bi bi-pencil"></i>
