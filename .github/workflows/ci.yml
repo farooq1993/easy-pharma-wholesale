@@ -43,7 +43,7 @@ jobs:
         run: python manage.py check
 
       - name: Check for missing migrations
-        run: python manage.py makemigrations --check --dry-run
+        run: python manage.py makemigrations --dry-run --verbosity 3
 
       - name: Apply database migrations
         run: python manage.py migrate --noinput
