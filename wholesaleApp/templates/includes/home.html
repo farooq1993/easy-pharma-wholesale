@@ -171,6 +171,39 @@
         .dashboard-card:hover, .kpi-card:hover { transform: none !important; }
     }
 
+
+    /* Final dashboard scale and hierarchy pass */
+    .dashboard-content .row { --bs-gutter-x: 1rem; --bs-gutter-y: 1rem; }
+    .kpi-card { min-height: 190px; }
+    .kpi-card .kpi-title { font-size: .78rem; letter-spacing: .035em; }
+    .kpi-card .kpi-value { font-size: clamp(1.75rem, 2.2vw, 2.15rem); line-height: 1.18; margin-top: .35rem; }
+    .kpi-card .kpi-icon-bubble { width: 48px; height: 48px; font-size: 1.4rem; }
+    .kpi-card .kpi-badge { font-size: .78rem; padding: .28rem .55rem; }
+    .card-header { min-height: 56px; padding: .9rem 1.15rem !important; }
+    .card-header h5 { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+    .card-body { padding: 1.1rem 1.15rem; }
+    .chart-container { height: 260px; min-height: 260px; }
+    .card .table thead th { font-size: .74rem; padding-top: .85rem; padding-bottom: .85rem; }
+    .card .table tbody td { font-size: .88rem; padding-top: .9rem; padding-bottom: .9rem; }
+    .progress-track { height: 7px; }
+    .kpi-footer-link { font-size: .82rem; min-height: 42px; }
+    #forecastCollapse .card-body > .row { --bs-gutter-x: 1rem; --bs-gutter-y: 1rem; }
+    #forecastCollapse .card-body .bg-light { padding: 1.1rem !important; }
+    #forecastCollapse h4 { font-size: 1.35rem; }
+    @media (min-width: 1200px) {
+        .chart-container { height: 255px; min-height: 255px; }
+    }
+    @media (max-width: 991.98px) {
+        .kpi-card { min-height: 170px; }
+        .chart-container { height: 235px; min-height: 235px; }
+    }
+    @media (max-width: 575.98px) {
+        .kpi-card { min-height: 158px; }
+        .kpi-card .kpi-value { font-size: 1.65rem; }
+        .card-header h5 { font-size: .98rem; }
+        .chart-container { height: 215px; min-height: 215px; }
+    }
+
 </style>
 {% endblock %}
 
