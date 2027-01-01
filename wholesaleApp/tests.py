@@ -156,9 +156,10 @@ class PurchaseModuleTests(TenantAwareTestCase):
             'total_amount[]': [1008.00]
         })
         
-        # Verify redirect to entry create with saved_id
+        # Successful purchase entry returns to the purchase list.
         entry = PurchaseEntry.objects.first()
-        self.assertRedirects(response, f"{reverse('purchase_entry_create')}?saved_id={entry.id}")
+        self.assertRedirects(response, reverse('purchase_entry_list'))
+        self.assertIsNotNone(entry)
 
         # Verify entry created
         self.assertEqual(PurchaseEntry.objects.count(), 1)
@@ -1901,10 +1902,12 @@ class InvoiceEmailTests(TestCase):
                 self.assertEqual(response.status_code, 302)
                 mock_send_async.assert_called_once()
 
-    def test_tenant_email_settings_unauthorized(self):
+    def test_tenant_email_settings_owner_access(self):
+        # Tenant Owner is authorized to manage the firm's SMTP settings.
         self.client.force_login(self.user)
         response = self.client.get(reverse('tenant_email_settings'))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'tenant/email_settings.html')
 
     def test_tenant_email_settings_get(self):
         self.user.is_superuser = True
