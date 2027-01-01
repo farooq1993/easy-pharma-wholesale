@@ -45,7 +45,7 @@ def tenant_create(request):
         dl_expiry_date = request.POST.get('dl_expiry_date', '').strip() or None
         is_active = request.POST.get('is_active') == 'on'
         business_mode = request.POST.get('business_mode', 'Wholesale').strip()
-        owner_mode = request.POST.get('owner_mode', 'new').strip()
+        owner_mode = request.POST.get('owner_mode', 'current').strip()
         owner_user_id = request.POST.get('owner_user_id')
         owner_username = request.POST.get('owner_username', '').strip()
         owner_password = request.POST.get('owner_password', '')
@@ -64,7 +64,7 @@ def tenant_create(request):
         elif owner_mode == 'existing':
             if not owner_user_id or not User.objects.filter(pk=owner_user_id).exists():
                 owner_error = "Select a valid existing Owner user."
-        else:
+        elif owner_mode != 'current':
             owner_error = "Select how the Owner account should be created."
 
         gstin_state_code = gst_state_code(gstin=gstin)
