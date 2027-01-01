@@ -486,6 +486,8 @@ def product_create(request):
                 'id': product.id,
                 'name': product.name,
                 'pack_size': product.pack_size,
+                'units_per_strip': product.units_per_strip,
+                'strips_per_box': product.strips_per_box,
                 'gst_rate': float(product.gst_rate)
             })
             
@@ -618,6 +620,8 @@ def product_edit(request, pk):
                 'id': product.id,
                 'name': product.name,
                 'pack_size': product.pack_size,
+                'units_per_strip': product.units_per_strip,
+                'strips_per_box': product.strips_per_box,
                 'gst_rate': float(product.gst_rate),
                 'company_id': product.company_id,
                 'product_type_id': product.product_type_id,
