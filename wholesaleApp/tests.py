@@ -1669,6 +1669,9 @@ class SupplierStateCodeTests(TestCase):
             company_name="Maharashtra Wholesale",
             state_code="27",
         )
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
+        set_current_tenant(self.tenant)
         self.client.force_login(self.user)
         session = self.client.session
         session["active_tenant_id"] = self.tenant.id
@@ -1767,6 +1770,9 @@ class InvoiceEmailTests(TestCase):
         self.user.profile.role = 'Owner'
         self.user.profile.save()
         self.tenant = Tenant.objects.create(name="test_tenant", company_name="Test Company", is_active=True)
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
+        set_current_tenant(self.tenant)
         self.area = AreaMaster.objects.create(tenant=self.tenant, city="Test City", code="TC")
         self.customer = CustomerMaster.objects.create(
             tenant=self.tenant,
@@ -2105,6 +2111,7 @@ class DualModeRetailWholesaleTests(TestCase):
         self.user.is_superuser = True
         self.user.save()
         self.tenant = Tenant.objects.create(name="dual_tenant", company_name="Dual Mode Firm", business_mode="Dual", is_active=True)
+        set_current_tenant(self.tenant)
         self.user.profile.tenant = self.tenant
         self.user.profile.save()
         
