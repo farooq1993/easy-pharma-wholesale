@@ -1042,8 +1042,9 @@ class PurchaseEntryCrudTests(TestCase):
         self.assertEqual(batch.quantity, 0)
 
 
-class SalesPaymentAndLedgerTests(TestCase):
+class SalesPaymentAndLedgerTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         from django.contrib.auth.models import User
         from wholesaleApp.models import CustomerMaster, ProductMaster, ProductBatch, AreaMaster
         from decimal import Decimal
@@ -1416,8 +1417,9 @@ class SalesPaymentAndLedgerTests(TestCase):
         self.assertNotContains(response_other, "Test Retailer")
 
 
-class MultiTenantRBACTests(TestCase):
+class MultiTenantRBACTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         from wholesaleApp.views.security_helpers import seed_default_permissions
         seed_default_permissions()
 
@@ -1760,6 +1762,7 @@ class InvoiceEmailTests(TestCase):
         self.user.profile.role = 'Owner'
         self.user.profile.save()
         self.tenant = Tenant.objects.create(name="test_tenant", company_name="Test Company", is_active=True)
+        set_current_tenant(self.tenant)
         self.area = AreaMaster.objects.create(tenant=self.tenant, city="Test City", code="TC")
         self.customer = CustomerMaster.objects.create(
             tenant=self.tenant,
@@ -2098,6 +2101,7 @@ class DualModeRetailWholesaleTests(TestCase):
         self.user.is_superuser = True
         self.user.save()
         self.tenant = Tenant.objects.create(name="dual_tenant", company_name="Dual Mode Firm", business_mode="Dual", is_active=True)
+        set_current_tenant(self.tenant)
         self.user.profile.tenant = self.tenant
         self.user.profile.save()
         
