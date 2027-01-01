@@ -768,6 +768,8 @@
             rateC: "{{ item.rate_c|default:'0.00' }}",
             quantity: "{{ item.quantity }}",
             freeQuantity: "{{ item.free_quantity }}",
+            purchaseUnit: "{{ item.purchase_unit|default:'STRIP' }}",
+            stripsPerBox: "{{ item.strips_per_box_snapshot|default:1 }}",
             discountPercentage: "{{ item.discount_percentage }}",
             totalAmount: "{{ item.total_amount }}",
             gstRate: parseFloat("{{ item.product.gst_rate }}")
@@ -817,7 +819,7 @@
         const wrate = parseFloat(item.wholesaleRate) || 0;
         const rateC = parseFloat(item.rateC) || 0;
 
-        const baseTaxable = qty * enteredPrate;
+        const baseTaxable = qty * prate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -837,15 +839,15 @@
                     ${item.expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${item.expiryReal}">
                 </td>
-                <td class="fw-bold">${qty} ${purchaseUnit}</td>
+                <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
                 <td class="text-muted">+${freeQty}</td>
                 <td>${gstPct}%</td>
-                <td>₹${enteredPrate.toFixed(2)}</td>
+                <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
                 <td class="fw-semibold">₹${taxableAfterDisc.toFixed(2)}</td>
                 <td class="fw-semibold text-primary">₹${srate.toFixed(2)}</td>
-                <td class="fw-semibold text-info">₹${enteredWrate.toFixed(2)}</td>
-                <td class="fw-semibold text-success">₹${enteredRateC.toFixed(2)}</td>
+                <td class="fw-semibold text-info">₹${wrate.toFixed(2)}</td>
+                <td class="fw-semibold text-success">₹${rateC.toFixed(2)}</td>
                 <td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
@@ -854,8 +856,8 @@
                     <input type="hidden" name="sale_rate[]" value="${srate.toFixed(2)}">
                     <input type="hidden" name="wholesale_rate[]" value="${wrate.toFixed(2)}">
                     <input type="hidden" name="rate_c[]" value="${rateC.toFixed(2)}">
-                    <input type="hidden" name="quantity[]" value="${qty}"
-                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">>
+                    <input type="hidden" name="quantity[]" value="${qty}">
+                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
