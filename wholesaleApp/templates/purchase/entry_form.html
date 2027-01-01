@@ -1170,9 +1170,14 @@
     }
 
     function recalcEntryBar() {
+        const prodId = document.getElementById("entryProdId").value;
+        const selectedUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
+        const purchaseFactor = selectedUnit === "BOX" && productCatalog[prodId]
+            ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1)
+            : 1;
         const qty = parseFloat(document.getElementById("entryQty").value) || 0;
         const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
-        const prate = enteredPrate / purchaseFactor;
+        const unitPrate = enteredPrate / purchaseFactor;
         const discPct = parseFloat(document.getElementById("entryDiscPct").value) || 0;
         const gstPct = parseFloat(document.getElementById("entryGstPct").value) || 0;
 
@@ -1180,40 +1185,30 @@
         const srateEl = document.getElementById("entrySrate");
         const rateCEl = document.getElementById("entryRateC");
 
-        if (prate > 0) {
-            if (!srateEl.value || parseFloat(srateEl.value) === 0) {
-                srateEl.value = (prate * 1.15).toFixed(2);
-            }
-            if (!wrateEl.value || parseFloat(wrateEl.value) === 0) {
-                wrateEl.value = (prate * 1.05).toFixed(2);
-            }
-            if (!rateCEl.value || parseFloat(rateCEl.value) === 0) {
-                rateCEl.value = (prate * 1.10).toFixed(2);
-            }
+        if (unitPrate > 0) {
+            if (!srateEl.value || parseFloat(srateEl.value) === 0) srateEl.value = (unitPrate * 1.15).toFixed(2);
+            if (!wrateEl.value || parseFloat(wrateEl.value) === 0) wrateEl.value = (unitPrate * 1.05).toFixed(2);
+            if (!rateCEl.value || parseFloat(rateCEl.value) === 0) rateCEl.value = (unitPrate * 1.10).toFixed(2);
         }
 
-        // Live calculation strip
-        const baseCost = qty * prate;
+        // Invoice amount is calculated using the rate in the selected purchase unit.
+        const baseCost = qty * enteredPrate;
         const discAmt = baseCost * (discPct / 100);
         const taxable = Math.max(0, baseCost - discAmt);
         const gstAmt = taxable * (gstPct / 100);
         const rowTotal = taxable + gstAmt;
 
-        const elBase = document.getElementById("previewBaseCost");
-        const elDiscPct = document.getElementById("previewDiscPct");
-        const elDiscAmt = document.getElementById("previewDiscAmt");
-        const elTaxable = document.getElementById("previewTaxable");
-        const elGstPct = document.getElementById("previewGstPct");
-        const elGstAmt = document.getElementById("previewGstAmt");
-        const elTotal = document.getElementById("previewRowTotal");
-
-        if (elBase) elBase.textContent = `₹${baseCost.toFixed(2)}`;
-        if (elDiscPct) elDiscPct.textContent = discPct.toFixed(1);
-        if (elDiscAmt) elDiscAmt.textContent = `-₹${discAmt.toFixed(2)}`;
-        if (elTaxable) elTaxable.textContent = `₹${taxable.toFixed(2)}`;
-        if (elGstPct) elGstPct.textContent = gstPct.toFixed(1);
-        if (elGstAmt) elGstAmt.textContent = `+₹${gstAmt.toFixed(2)}`;
-        if (elTotal) elTotal.textContent = `₹${rowTotal.toFixed(2)}`;
+        const setText = (id, value) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = value;
+        };
+        setText("previewBaseCost", `₹${baseCost.toFixed(2)}`);
+        setText("previewDiscPct", discPct.toFixed(1));
+        setText("previewDiscAmt", `-₹${discAmt.toFixed(2)}`);
+        setText("previewTaxable", `₹${taxable.toFixed(2)}`);
+        setText("previewGstPct", gstPct.toFixed(1));
+        setText("previewGstAmt", `+₹${gstAmt.toFixed(2)}`);
+        setText("previewRowTotal", `₹${rowTotal.toFixed(2)}`);
     }
 
     function onMrpInput() {
