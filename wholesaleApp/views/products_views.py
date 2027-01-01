@@ -343,6 +343,8 @@ def product_list(request):
         messages.error(request, "Access Denied: You do not have permission to view Products.")
         return redirect('home')
 
+    industry = getattr(getattr(request, 'tenant', None), 'industry', 'pharma')
+    is_pharma = industry == 'pharma'
     q = request.GET.get('q', '').strip()
     company_id = request.GET.get('company', '').strip()
     type_id = request.GET.get('type', '').strip()
@@ -379,6 +381,8 @@ def product_list(request):
         'q': q,
         'company_id': company_id,
         'type_id': type_id,
+        'industry': industry,
+        'is_pharma': is_pharma,
         'page_title': 'Product Master (Item Catalog)'
     }
     return render(request, 'products/product_list.html', context)
@@ -388,9 +392,12 @@ def product_create(request):
     if not has_feature_access(request.user, 'product_create'):
         messages.error(request, "Access Denied: You do not have permission to add Products.")
         return redirect('product_list')
-    ensure_default_tax_and_schedules()
+    industry = getattr(getattr(request, 'tenant', None), 'industry', 'pharma')
+    is_pharma = industry == 'pharma'
+    if is_pharma:
+        ensure_default_tax_and_schedules()
     companies = CompanyMaster.objects.filter(status=True, is_deleted=False)
-    drugs = DrugMaster.objects.filter(status=True, is_deleted=False)
+    drugs = DrugMaster.objects.filter(status=True, is_deleted=False) if is_pharma else DrugMaster.objects.none()
     types = ProductTypeMaster.objects.filter(status=True, is_deleted=False)
     tax_slabs = TaxMaster.objects.filter(status=True, is_deleted=False).order_by('rate')
     schedules = ScheduleMaster.objects.filter(status=True, is_deleted=False).order_by('name')
@@ -399,10 +406,10 @@ def product_create(request):
     if request.method == 'POST':
         name = request.POST.get('name')
         company_id = request.POST.get('company')
-        drug_id = request.POST.get('drug_composition')
+        drug_id = request.POST.get('drug_composition') if is_pharma else None if is_pharma else None
         type_id = request.POST.get('product_type')
         tax_slab_id = request.POST.get('tax_slab')
-        schedule_id = request.POST.get('schedule')
+        schedule_id = request.POST.get('schedule') if is_pharma else None if is_pharma else None
         pack_size = request.POST.get('pack_size')
         hsn_code = request.POST.get('hsn_code', '')
         gst_rate = request.POST.get('gst_rate', 12.00)
@@ -482,6 +489,8 @@ def product_create(request):
         'tax_slabs': tax_slabs,
         'schedules': schedules,
         'custom_attributes': custom_attributes,
+        'industry': industry,
+        'is_pharma': is_pharma,
         'page_title': 'Add New Product (Item)'
     }
     return render(request, 'products/product_form.html', context)
@@ -493,10 +502,13 @@ def product_edit(request, pk):
             return JsonResponse({'status': 'error', 'message': 'Access Denied: You do not have permission to edit Products.'}, status=403)
         messages.error(request, "Access Denied: You do not have permission to edit Products.")
         return redirect('product_list')
-    ensure_default_tax_and_schedules()
+    industry = getattr(getattr(request, 'tenant', None), 'industry', 'pharma')
+    is_pharma = industry == 'pharma'
+    if is_pharma:
+        ensure_default_tax_and_schedules()
     product = get_object_or_404(ProductMaster, pk=pk, is_deleted=False)
     companies = CompanyMaster.objects.filter(status=True, is_deleted=False)
-    drugs = DrugMaster.objects.filter(status=True, is_deleted=False)
+    drugs = DrugMaster.objects.filter(status=True, is_deleted=False) if is_pharma else DrugMaster.objects.none()
     types = ProductTypeMaster.objects.filter(status=True, is_deleted=False)
     tax_slabs = TaxMaster.objects.filter(status=True, is_deleted=False).order_by('rate')
     schedules = ScheduleMaster.objects.filter(status=True, is_deleted=False).order_by('name')
@@ -611,6 +623,8 @@ def product_edit(request, pk):
         'schedules': schedules,
         'custom_attributes': custom_attributes,
         'attribute_values': attribute_values,
+        'industry': industry,
+        'is_pharma': is_pharma,
         'page_title': 'Edit Product'
     }
     return render(request, 'products/product_form.html', context)
