@@ -1,6 +1,31 @@
 {% extends 'includes/base.html' %}
 
-{% block title %}{{ page_title }}{% endblock %}
+{% block title %}{{ page_title }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const mode = document.getElementById('ownerMode');
+    const newFields = document.getElementById('newOwnerFields');
+    const existingFields = document.getElementById('existingOwnerFields');
+    const currentFields = document.getElementById('currentOwnerFields');
+    const ownerSelect = document.getElementById('ownerUserId');
+    if (!mode) return;
+
+    function syncOwnerMode() {
+        const value = mode.value;
+        newFields.classList.toggle('d-none', value !== 'new');
+        existingFields.classList.toggle('d-none', value !== 'existing');
+        currentFields.classList.toggle('d-none', value !== 'current');
+        newFields.querySelectorAll('input').forEach(input => {
+            input.required = value === 'new';
+        });
+        if (ownerSelect) ownerSelect.required = value === 'existing';
+    }
+    mode.addEventListener('change', syncOwnerMode);
+    syncOwnerMode();
+});
+</script>
+
+{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
@@ -14,19 +39,46 @@
         <form method="POST">
             {% csrf_token %}
             
-            <div class="row g-3 mb-3">
-                <div class="col-md-12">
-                    <label class="form-label text-muted small fw-bold">Assigned Owner User <span class="text-danger">*</span></label>
-                    <select name="owner_user_id" class="form-select" required>
-                        <option value="">-- Select Owner / Creator User --</option>
-                        {% for u in owner_users %}
-                        <option value="{{ u.id }}" {% if tenant.user_id == u.id or user.id == u.id and not tenant %}selected{% endif %}>
-                            {{ u.username }} ({% if u.get_full_name %}{{ u.get_full_name }}{% else %}{{ u.email|default:'No Email' }}{% endif %}) - Role: {{ u.profile.role|default:'User' }}
-                        </option>
-                        {% endfor %}
+            <div class="border rounded-3 p-3 mb-3 bg-light">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div>
+                        <h6 class="mb-1 fw-bold text-primary">Owner Login Details</h6>
+                        <div class="form-text">Create login credentials for this tenant's Owner.</div>
+                    </div>
+                    <select name="owner_mode" id="ownerMode" class="form-select form-select-sm" style="max-width:220px">
+                        <option value="new" {% if owner_mode == 'new' or not tenant %}selected{% endif %}>Create New Owner</option>
+                        <option value="existing" {% if owner_mode == 'existing' %}selected{% endif %}>Use Existing User</option>
+                        <option value="current" {% if owner_mode == 'current' and tenant %}selected{% endif %}>Assign Current User</option>
                     </select>
-                    <div class="form-text text-muted">Select the registered user who owns and manages this firm.</div>
                 </div>
+                <div id="newOwnerFields" class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Username <span class="text-danger">*</span></label>
+                        <input type="text" name="owner_username" class="form-control" autocomplete="off" placeholder="Owner username">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Password <span class="text-danger">*</span></label>
+                        <input type="password" name="owner_password" class="form-control" autocomplete="new-password" minlength="8" placeholder="Minimum 8 characters">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Confirm Password <span class="text-danger">*</span></label>
+                        <input type="password" name="owner_password_confirm" class="form-control" autocomplete="new-password" minlength="8" placeholder="Confirm password">
+                    </div>
+                </div>
+                <div id="existingOwnerFields" class="row g-3 d-none">
+                    <div class="col-md-12">
+                        <label class="form-label small fw-bold">Select Existing Owner</label>
+                        <select name="owner_user_id" id="ownerUserId" class="form-select">
+                            <option value="">-- Select Owner User --</option>
+                            {% for u in owner_users %}
+                            <option value="{{ u.id }}" {% if tenant.user_id == u.id %}selected{% endif %}>
+                                {{ u.username }} ({% if u.get_full_name %}{{ u.get_full_name }}{% else %}{{ u.email|default:'No Email' }}{% endif %})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div id="currentOwnerFields" class="form-text d-none">The currently logged-in user will be assigned as the tenant Owner.</div>
             </div>
 
             <div class="row g-3 mb-3">
