@@ -32,6 +32,7 @@ class TenantAwareTestCase(TestCase):
 
 class MasterDataTests(TenantAwareTestCase):
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_superuser(username="admin_master", password="password123")
         self.client.force_login(self.user)
         # Create master data
