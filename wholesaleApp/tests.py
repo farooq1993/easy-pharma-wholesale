@@ -585,8 +585,9 @@ class MultiTenancyTests(TestCase):
         
         # Switch thread local to None (global admin view)
         set_current_tenant(None)
-        # Should return both suppliers
-        self.assertEqual(SupplierMaster.objects.count(), 2)
+        # No tenant context must not expose tenant-owned rows.
+        self.assertEqual(SupplierMaster.objects.count(), 0)
+        self.assertEqual(SupplierMaster.unfiltered_objects.count(), 2)
 
     def test_subarea_create_rejects_area_from_another_tenant(self):
         other_area = AreaMaster.objects.create(tenant=self.tenant_b, city="Tenant B Area")
