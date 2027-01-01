@@ -349,6 +349,35 @@
                     </div>
                 </section>
 
+                {% if custom_attributes %}
+                <section class="product-section">
+                    <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-sliders"></i></span>Industry-specific attributes</h2>
+                    <div class="row g-3">
+                        {% for attribute in custom_attributes %}
+                        <div class="col-md-6 product-field">
+                            <label for="attribute_{{ attribute.pk }}">{{ attribute.name }}{% if attribute.is_required %} <span class="text-danger">*</span>{% endif %}</label>
+                            {% if attribute.data_type == "choice" %}
+                            <select class="form-select" id="attribute_{{ attribute.pk }}" name="attribute_{{ attribute.pk }}" {% if attribute.is_required %}required{% endif %}>
+                                <option value="">Select {{ attribute.name }}</option>
+                                {% for option in attribute.options %}
+                                <option value="{{ option }}" {% if attribute_values|get_item:attribute.pk == option %}selected{% endif %}>{{ option }}</option>
+                                {% endfor %}
+                            </select>
+                            {% elif attribute.data_type == "boolean" %}
+                            <select class="form-select" id="attribute_{{ attribute.pk }}" name="attribute_{{ attribute.pk }}" {% if attribute.is_required %}required{% endif %}>
+                                <option value="">Select</option>
+                                <option value="true" {% if attribute_values|get_item:attribute.pk %}selected{% endif %}>Yes</option>
+                                <option value="false" {% if attribute_values|get_item:attribute.pk == False %}selected{% endif %}>No</option>
+                            </select>
+                            {% else %}
+                            <input class="form-control" id="attribute_{{ attribute.pk }}" name="attribute_{{ attribute.pk }}" type="{% if attribute.data_type == 'number' %}number{% elif attribute.data_type == 'decimal' %}number{% elif attribute.data_type == 'date' %}date{% else %}text{% endif %}" {% if attribute.data_type == 'decimal' %}step="any"{% endif %} value="{{ attribute_values|get_item:attribute.pk|default:'' }}" {% if attribute.is_required %}required{% endif %}>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endif %}
+
                 <div class="product-editor-actions">
                     <span class="text-muted small d-none d-sm-inline"><i class="bi bi-info-circle me-1"></i>Changes are saved to the active firm</span>
                     <div class="d-flex gap-2 ms-auto">
