@@ -72,3 +72,26 @@ class ProductAttributeDefinition(TenantModel):
 
     def __str__(self):
         return self.name
+
+from django.core.exceptions import ValidationError
+from django.db import models
+from wholesaleApp.models.tenant import TenantModel
+
+
+class ProductAttributeValue(TenantModel):
+    product = models.ForeignKey("wholesaleApp.ProductMaster", on_delete=models.CASCADE, related_name="custom_attribute_values")
+    attribute = models.ForeignKey("wholesaleApp.ProductAttributeDefinition", on_delete=models.PROTECT, related_name="product_values")
+    value = models.JSONField(blank=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("tenant", "product", "attribute"), name="uniq_product_attribute_value_per_tenant")
+        ]
+
+    def clean(self):
+        if self.product_id and self.attribute_id:
+            if self.product.tenant_id != self.attribute.tenant_id or self.tenant_id != self.product.tenant_id:
+                raise ValidationError("Product attribute values must belong to the same tenant as the product and attribute definition.")
+
+    def __str__(self):
+        return f"{self.product} — {self.attribute}"
