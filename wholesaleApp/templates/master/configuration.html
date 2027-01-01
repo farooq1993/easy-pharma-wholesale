@@ -1,0 +1,55 @@
+{% extends 'includes/base.html' %}
+{% block title %}Master Configuration{% endblock %}
+{% block page_title %}Master Configuration{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-xl-5">
+    <div class="card border-0 shadow-sm rounded-4 h-100">
+      <div class="card-body p-4">
+        <h5 class="fw-bold mb-1">Business industry</h5>
+        <p class="text-muted small mb-4">Choose the primary industry profile for this tenant. Existing product and transaction records are not changed.</p>
+        <form method="post">{% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Industry</label>
+            <select class="form-select" name="industry" required>
+              {% for value,label in industry_choices %}
+              <option value="{{ value }}" {% if profile.industry == value or not profile and value == 'pharma' %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Display name <span class="text-muted fw-normal">(optional)</span></label>
+            <input class="form-control" name="display_name" value="{{ profile.display_name|default:'' }}" maxlength="120" placeholder="e.g. Wholesale Distribution">
+          </div>
+          <button class="btn btn-primary px-4" type="submit">Save industry profile</button>
+        </form>
+        <div class="alert alert-light border mt-4 mb-0 small"><strong>Compatibility:</strong> Pharma-specific fields such as drug composition and schedule remain available. This setting does not delete or rewrite existing data.</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-7">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+          <div><h5 class="fw-bold mb-1">Custom product attributes</h5><p class="text-muted small mb-0">Define industry-specific fields without adding database columns.</p></div>
+          <span class="badge text-bg-light">{{ attributes|length }} active</span>
+        </div>
+        <form method="post" action="{% url 'product_attribute_create' %}" class="row g-2 border rounded-3 p-3 mb-4">
+          {% csrf_token %}
+          <div class="col-md-6"><label class="form-label small fw-semibold">Attribute name</label><input class="form-control" name="name" required maxlength="100" placeholder="e.g. Model Number"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Field key <span class="text-muted">(optional)</span></label><input class="form-control" name="key" maxlength="64" placeholder="model_number"></div>
+          <div class="col-md-5"><label class="form-label small fw-semibold">Field type</label><select class="form-select" name="data_type">{% for value,label in data_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+          <div class="col-md-7"><label class="form-label small fw-semibold">Dropdown options <span class="text-muted">(one per line)</span></label><textarea class="form-control" rows="2" name="options" placeholder="Only for Dropdown type"></textarea></div>
+          <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_required" id="attrRequired"><label class="form-check-label small" for="attrRequired">Required field</label></div></div>
+          <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_filterable" id="attrFilter"><label class="form-check-label small" for="attrFilter">Allow filtering</label></div></div>
+          <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>Add attribute</button></div>
+        </form>
+        <div class="table-responsive"><table class="table align-middle mb-0">
+          <thead class="table-light"><tr><th>Attribute</th><th>Key</th><th>Type</th><th>Required</th><th></th></tr></thead>
+          <tbody>{% for item in attributes %}<tr><td class="fw-semibold">{{ item.name }}</td><td><code>{{ item.key }}</code></td><td>{{ item.get_data_type_display }}</td><td>{% if item.is_required %}Yes{% else %}No{% endif %}</td><td class="text-end"><form method="post" action="{% url 'product_attribute_toggle' item.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Disable</button></form></td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No custom attributes defined yet.</td></tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
