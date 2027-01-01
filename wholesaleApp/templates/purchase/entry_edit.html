@@ -227,8 +227,14 @@
                                 <input type="number" id="entryGstPct" class="form-control billing-input text-center bg-secondary-subtle fw-semibold" value="12" step="0.01" min="0" readonly tabindex="-1">
                             </div>
                             <div style="min-width: 85px; flex: 0.9;">
-                                <label class="form-label text-muted small fw-bold mb-1 text-primary" style="font-size: 0.72rem;" title="Standard Sale Rate (Rate A)">S. RATE(₹)</label>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label text-primary small fw-bold mb-0" style="font-size: 0.72rem;" title="Sale Rate can be entered per unit or per box">S. RATE (₹)</label>
+                                    <select id="entrySaleRateUnit" class="form-select form-select-sm py-0 px-1 border-primary-subtle" style="width: 68px; font-size: 0.68rem;" aria-label="Sale rate unit" onchange="updateSaleRateUnitHint()">
+                                        <option value="UNIT">UNIT</option><option value="BOX">BOX</option>
+                                    </select>
+                                </div>
                                 <input type="number" id="entrySrate" class="form-control billing-input text-end fw-semibold border-primary-subtle" placeholder="0.00" step="0.01" min="0">
+                                <small id="entrySaleRateHint" class="text-muted" style="font-size:0.65rem;">Rate per unit</small>
                             </div>
                             <div style="min-width: 85px; flex: 0.9;">
                                 <label class="form-label text-muted small fw-bold mb-1 text-info" style="font-size: 0.72rem;" title="Wholesale Rate (Rate B)">W. RATE(₹)</label>
@@ -774,6 +780,7 @@
         "{{ product.id }}": {
             name: "{{ product.name }}",
             pack: "{{ product.pack_size }}",
+            stripsPerBox: parseInt("{{ product.strips_per_box|default:1 }}", 10) || 1,
             hsn: "{{ product.hsn_code|default:'' }}",
             gst: parseFloat("{{ product.gst_rate }}")
         },
@@ -959,12 +966,27 @@
         }
     }
 
+    function updateSaleRateUnitHint() {
+        const unitSelect = document.getElementById("entrySaleRateUnit");
+        const hint = document.getElementById("entrySaleRateHint");
+        const prodId = document.getElementById("entryProdId")?.value;
+        const factor = Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1);
+        const isBox = unitSelect && unitSelect.value === "BOX";
+        if (unitSelect) {
+            const boxOption = unitSelect.querySelector('option[value="BOX"]');
+            if (boxOption) boxOption.disabled = factor <= 1;
+            if (factor <= 1 && isBox) unitSelect.value = "UNIT";
+        }
+        if (hint) hint.textContent = isBox && factor > 1 ? "1 BOX = " + factor + " UNIT · saved per unit" : "Rate per unit";
+    }
+
     function onProductSelectEntryBar(selectedProdId) {
         if (selectedProdId && productCatalog[selectedProdId]) {
             const prod = productCatalog[selectedProdId];
             document.getElementById("prodPackBadge").textContent = `${prod.pack || '1 TAB'}`;
             document.getElementById("prodGstBadge").textContent = `${prod.gst}%`;
             document.getElementById("entryGstPct").value = prod.gst;
+            updateSaleRateUnitHint();
             document.getElementById("prodLiveBadgeBar").classList.remove("d-none");
             document.getElementById("entryBatch").focus();
             fetchHistoryForProduct(selectedProdId, prod.name);
@@ -1080,7 +1102,10 @@
         const mrp = parseFloat(document.getElementById("entryMrp").value) || 0;
         
         const srateVal = parseFloat(document.getElementById("entrySrate").value);
-        const srate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
+        const saleRateUnit = document.getElementById("entrySaleRateUnit")?.value || "UNIT";
+        const saleRateFactor = Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1);
+        const enteredSaleRate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
+        const srate = saleRateUnit === "BOX" ? (enteredSaleRate / saleRateFactor) : enteredSaleRate;
 
         const wrateVal = parseFloat(document.getElementById("entryWrate").value);
         const wrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (prate * 1.05);
@@ -1157,6 +1182,8 @@
         document.getElementById("entryDiscPct").value = "0";
         document.getElementById("entryWrate").value = "";
         document.getElementById("entrySrate").value = "";
+        document.getElementById("entrySaleRateUnit").value = "UNIT";
+        updateSaleRateUnitHint();
         document.getElementById("entryRateC").value = "";
         document.getElementById("entryMrp").value = "";
         document.getElementById("prodLiveBadgeBar").classList.add("d-none");
