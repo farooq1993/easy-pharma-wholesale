@@ -1050,6 +1050,8 @@ class SalesPaymentAndLedgerTests(TenantAwareTestCase):
         from decimal import Decimal
         
         self.user = User.objects.create_user(username="testoperator", password="pwd")
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
         
         # Setup matrix / permissions
         from wholesaleApp.views.security_helpers import seed_default_permissions
@@ -1434,6 +1436,10 @@ class MultiTenantRBACTests(TenantAwareTestCase):
         # 3. Staff Salesman User
         self.salesman = User.objects.create_user(username="salesman_john", password="password123")
         self.salesman.profile.role = "Salesman"
+        self.tenant_owner.profile.tenant = self.tenant
+        self.tenant_owner.profile.save()
+        self.salesman.profile.tenant = self.tenant
+        self.salesman.profile.save()
         self.salesman.profile.save()
 
     def test_super_admin_can_access_tenant_management(self):
@@ -1762,6 +1768,8 @@ class InvoiceEmailTests(TestCase):
         self.user.profile.role = 'Owner'
         self.user.profile.save()
         self.tenant = Tenant.objects.create(name="test_tenant", company_name="Test Company", is_active=True)
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
         set_current_tenant(self.tenant)
         self.area = AreaMaster.objects.create(tenant=self.tenant, city="Test City", code="TC")
         self.customer = CustomerMaster.objects.create(
