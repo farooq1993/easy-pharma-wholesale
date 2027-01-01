@@ -5,8 +5,6 @@ from wholesaleApp.models.tenant import Tenant, set_current_tenant
 
 
 class TenantMiddleware:
-    """Resolve only tenants the current user is authorised to access."""
-
     def __init__(self, get_response):
         self.get_response = get_response
 
@@ -17,39 +15,38 @@ class TenantMiddleware:
         except (AttributeError, ObjectDoesNotExist):
             return None
 
-    def _get_accessible_tenants(self, user, is_platform_admin):
-        tenants = Tenant.objects.filter(is_active=True)
-        if is_platform_admin:
-            return tenants
-        return tenants.filter(Q(user=user) | Q(user_profiles__user=user)).distinct()
-
     def __call__(self, request):
-        # Always clear any stale context before resolving this request.
+        # Clear any context left by an earlier request before resolving this one.
         set_current_tenant(None)
         tenant = None
-
         user = getattr(request, "user", None)
+
         if user is not None and user.is_authenticated:
             profile = self._get_profile(user)
             is_platform_admin = bool(
                 user.is_superuser or (profile and profile.is_super_admin)
             )
-            accessible_tenants = self._get_accessible_tenants(user, is_platform_admin)
+
+            # A session tenant is valid only if this user is authorized to access it.
+            accessible_tenants = Tenant.objects.filter(is_active=True)
+            if not is_platform_admin:
+                access_filter = Q(user=user)
+                if profile is not None:
+                    access_filter |= Q(user_profiles__user=user)
+                accessible_tenants = accessible_tenants.filter(access_filter).distinct()
 
             session_tenant_id = request.session.get("active_tenant_id")
             if session_tenant_id:
                 tenant = accessible_tenants.filter(pk=session_tenant_id).first()
                 if tenant is None:
-                    # Never keep an unauthorised or inactive tenant in the session.
                     request.session.pop("active_tenant_id", None)
 
-            if tenant is None and profile and profile.tenant_id:
+            if tenant is None and profile is not None and profile.tenant_id:
                 tenant = accessible_tenants.filter(pk=profile.tenant_id).first()
 
             if tenant is None:
                 tenant = accessible_tenants.filter(user=user).order_by("pk").first()
 
-            # Platform admins may enter the first active firm when no firm is selected.
             if tenant is None and is_platform_admin:
                 tenant = accessible_tenants.order_by("pk").first()
 
