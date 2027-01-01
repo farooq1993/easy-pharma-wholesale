@@ -585,10 +585,10 @@ class MultiTenancyTests(TestCase):
         self.assertEqual(SupplierMaster.objects.count(), 1)
         self.assertEqual(SupplierMaster.objects.first().name, "Supplier B")
         
-        # Switch thread local to None (global admin view)
+        # No tenant context must fail closed; use the explicit admin manager for audits.
         set_current_tenant(None)
-        # Should return both suppliers
-        self.assertEqual(SupplierMaster.objects.count(), 2)
+        self.assertEqual(SupplierMaster.objects.count(), 0)
+        self.assertEqual(SupplierMaster.unfiltered_objects.count(), 2)
 
     def test_subarea_create_rejects_area_from_another_tenant(self):
         other_area = AreaMaster.objects.create(tenant=self.tenant_b, city="Tenant B Area")
