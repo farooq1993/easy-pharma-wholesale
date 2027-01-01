@@ -1042,28 +1042,44 @@
     }
 
     function recalcEntryBar() {
-        const prodId = document.getElementById("entryProdId").value;
+        const prodId = document.getElementById("entryProdId")?.value || "";
         const selectedUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
-        const purchaseFactor = selectedUnit === "BOX" && productCatalog[prodId]
-            ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1)
+        const product = productCatalog[prodId];
+        const purchaseFactor = selectedUnit === "BOX" && product
+            ? Math.max(1, parseInt(product.stripsPerBox, 10) || 1)
             : 1;
-        const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
-        const prate = enteredPrate / purchaseFactor;
+        const qty = parseFloat(document.getElementById("entryQty")?.value) || 0;
+        const enteredPrate = parseFloat(document.getElementById("entryPrate")?.value) || 0;
+        const unitPrate = enteredPrate / purchaseFactor;
+        const discPct = parseFloat(document.getElementById("entryDiscPct")?.value) || 0;
+        const gstPct = parseFloat(document.getElementById("entryGstPct")?.value) || 0;
+
         const wrateEl = document.getElementById("entryWrate");
         const srateEl = document.getElementById("entrySrate");
         const rateCEl = document.getElementById("entryRateC");
-
-        if (prate > 0) {
-            if (!srateEl.value || parseFloat(srateEl.value) === 0) {
-                srateEl.value = (prate * 1.15).toFixed(2);
-            }
-            if (!wrateEl.value || parseFloat(wrateEl.value) === 0) {
-                wrateEl.value = (prate * 1.05).toFixed(2);
-            }
-            if (!rateCEl.value || parseFloat(rateCEl.value) === 0) {
-                rateCEl.value = (prate * 1.10).toFixed(2);
-            }
+        if (unitPrate > 0) {
+            if (srateEl && (!srateEl.value || parseFloat(srateEl.value) === 0)) srateEl.value = (unitPrate * 1.15).toFixed(2);
+            if (wrateEl && (!wrateEl.value || parseFloat(wrateEl.value) === 0)) wrateEl.value = (unitPrate * 1.05).toFixed(2);
+            if (rateCEl && (!rateCEl.value || parseFloat(rateCEl.value) === 0)) rateCEl.value = (unitPrate * 1.10).toFixed(2);
         }
+
+        // Supplier bill amount uses the entered rate in the selected purchase unit.
+        const baseCost = qty * enteredPrate;
+        const discAmt = baseCost * (discPct / 100);
+        const taxable = Math.max(0, baseCost - discAmt);
+        const gstAmt = taxable * (gstPct / 100);
+        const rowTotal = taxable + gstAmt;
+        const setText = (id, value) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = value;
+        };
+        setText("previewBaseCost", `₹${baseCost.toFixed(2)}`);
+        setText("previewDiscPct", discPct.toFixed(1));
+        setText("previewDiscAmt", `-₹${discAmt.toFixed(2)}`);
+        setText("previewTaxable", `₹${taxable.toFixed(2)}`);
+        setText("previewGstPct", gstPct.toFixed(1));
+        setText("previewGstAmt", `+₹${gstAmt.toFixed(2)}`);
+        setText("previewRowTotal", `₹${rowTotal.toFixed(2)}`);
     }
 
     function onMrpInput() {
