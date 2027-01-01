@@ -61,9 +61,10 @@ class TenantManager(models.Manager):
     def get_queryset(self):
         tenant = get_current_tenant()
         qs = super().get_queryset()
-        if tenant:
-            return qs.filter(tenant=tenant)
-        return qs
+        # Fail closed: never expose records from every tenant when request context is absent.
+        if tenant is None:
+            return qs.none()
+        return qs.filter(tenant_id=tenant.pk)
 
 
 class TenantModel(models.Model):
@@ -81,10 +82,14 @@ class TenantModel(models.Model):
             if tenant:
                 self.tenant = tenant
             else:
-                # Fallback to default tenant if no active tenant is set
-                default_tenant = Tenant.objects.filter(is_active=True).first()
-                if default_tenant:
-                    self.tenant = default_tenant
+                from django.core.exceptions import ValidationError
+                raise ValidationError(
+                    "Cannot save tenant data without an active tenant. "
+                    "Set the tenant explicitly for background jobs and data imports."
+                )
+        elif get_current_tenant() is not None and self.tenant_id != get_current_tenant().pk:
+            from django.core.exceptions import ValidationError
+            raise ValidationError("Cannot save a record belonging to another tenant.")
         super().save(*args, **kwargs)
 
 
