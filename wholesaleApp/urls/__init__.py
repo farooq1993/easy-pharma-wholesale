@@ -1,4 +1,5 @@
 from wholesaleApp.urls.master import urlpatterns as masterurl
+from wholesaleApp.urls.master_config import urlpatterns as masterconfigurl
 from wholesaleApp.urls.customers import urlpatterns as customerurl
 from wholesaleApp.urls.supplier import urlpatterns as supplierurl
 from wholesaleApp.urls.products import urlpatterns as producturl
@@ -11,5 +12,5 @@ from wholesaleApp.urls.tally import urlpatterns as tallyurl
 from wholesaleApp.urls.expense import urlpatterns as expenseurl
 
 
-urlpatterns = masterurl + customerurl + supplierurl + producturl + purchaseurl + salesurl + reportsurl + schemeurl + fyurl + tallyurl + expenseurl
+urlpatterns = masterurl + masterconfigurl + customerurl + supplierurl + producturl + purchaseurl + salesurl + reportsurl + schemeurl + fyurl + tallyurl + expenseurl
 
