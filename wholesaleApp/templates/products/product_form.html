@@ -272,17 +272,22 @@
                         </div>
                     </div>
                     <div class="row g-3 mt-1">
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
                             <label for="unitsPerStrip">{% if is_pharma %}Units per Strip / Pack{% else %}Units per Pack{% endif %}</label>
                             <input type="number" id="unitsPerStrip" name="units_per_strip" class="form-control" value="{{ product.units_per_strip|default:1 }}" min="1" step="1" required>
-                            <div class="form-text">For example, 10 tablets in one strip. Use 1 for bottles, vials and single-unit packs.</div>
+                            <div class="form-text">Example: 10 capsules in 1 strip. Use 1 for bottles/vials.</div>
                         </div>
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
+                            <label for="stripsPerBox">Strips / Packs per Box</label>
+                            <input type="number" id="stripsPerBox" name="strips_per_box" class="form-control" value="{{ product.strips_per_box|default:1 }}" min="1" step="1" required>
+                            <div class="form-text">Example: 10 strips in 1 box. Use 1 if no box packing.</div>
+                        </div>
+                        <div class="col-md-3 product-field">
                             <label for="schemeQty">Scheme: Billed Quantity</label>
                             <input type="number" id="schemeQty" name="scheme_qty" class="form-control" value="{{ product.scheme_qty|default:0 }}" min="0" step="1">
                             <div class="form-text">Example: Buy 10 packs.</div>
                         </div>
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
                             <label for="schemeFree">Scheme: Free Quantity</label>
                             <input type="number" id="schemeFree" name="scheme_free" class="form-control" value="{{ product.scheme_free|default:0 }}" min="0" step="1">
                             <div class="form-text">Example: Get 1 pack free.</div>
