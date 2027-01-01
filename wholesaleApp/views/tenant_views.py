@@ -45,6 +45,10 @@ def tenant_create(request):
         dl_expiry_date = request.POST.get('dl_expiry_date', '').strip() or None
         is_active = request.POST.get('is_active') == 'on'
         business_mode = request.POST.get('business_mode', 'Wholesale').strip()
+        industry = request.POST.get('industry', 'pharma').strip()
+        from wholesaleApp.models import IndustryProfile
+        valid_industries = dict(IndustryProfile.INDUSTRY_CHOICES)
+        industry_error = None if industry in valid_industries else 'Select a valid business industry.'
         owner_mode = request.POST.get('owner_mode', 'current').strip()
         owner_user_id = request.POST.get('owner_user_id')
         owner_username = request.POST.get('owner_username', '').strip()
@@ -74,8 +78,8 @@ def tenant_create(request):
         elif gstin_state_code and gstin_state_code != state_code:
             state_error = "Business State / UT must match the state code in the GSTIN."
 
-        if owner_error or state_error:
-            messages.error(request, owner_error or state_error)
+        if owner_error or state_error or industry_error:
+            messages.error(request, owner_error or state_error or industry_error)
             owner_users = User.objects.all().order_by('username')
             return render(request, 'tenant/tenant_form.html', {
                 'tenant': Tenant(),
@@ -117,7 +121,14 @@ def tenant_create(request):
                     dl_number=dl_number,
                     dl_expiry_date=dl_expiry_date,
                     is_active=is_active,
-                    business_mode=business_mode
+                    business_mode=business_mode,
+                    industry=industry,
+                )
+                IndustryProfile.objects.create(
+                    tenant=tenant,
+                    industry=industry,
+                    display_name=company_name,
+                    is_configured=True,
                 )
             log_activity(request, "CREATE", "Tenant", tenant.company_name, object_id=tenant.id, description=f"New firm/tenant '{company_name}' created for user '{owner_user.username}'.")
             
@@ -167,6 +178,9 @@ def tenant_edit(request, pk):
         dl_expiry_date = request.POST.get('dl_expiry_date', '').strip() or None
         is_active = request.POST.get('is_active') == 'on'
         business_mode = request.POST.get('business_mode', 'Wholesale').strip()
+        # Industry is intentionally immutable after tenant creation: changing it requires
+        # an explicit data migration so existing stock and transaction semantics stay safe.
+        industry = tenant.industry
         owner_user_id = request.POST.get('owner_user_id')
 
         gstin_state_code = gst_state_code(gstin=gstin)
