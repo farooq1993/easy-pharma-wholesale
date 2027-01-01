@@ -202,7 +202,7 @@
 <div class="product-editor">
     <header class="product-editor-hero">
         <div>
-            <div class="product-editor-kicker">Product master</div>
+            <div class="product-editor-kicker">{{ industry|default:"pharma"|title }} item master</div>
             <h1 class="product-editor-title">{{ page_title }}</h1>
             <p class="product-editor-subtitle">Maintain product identity, classification and inventory settings in one place.</p>
         </div>
@@ -237,12 +237,12 @@
                     <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-card-text"></i></span>Product identity</h2>
                     <div class="row g-3">
                         <div class="col-md-6 product-field">
-                            <label for="productName">Brand Name / Medicine Name <span class="text-danger">*</span></label>
-                            <input type="text" id="productName" name="name" class="form-control" value="{{ product.name|default:'' }}" placeholder="e.g., Crocin 650mg, Augmentin 625 Duo" required>
+                            <label for="productName">{% if is_pharma %}Brand Name / Medicine Name{% else %}Item / Product Name{% endif %} <span class="text-danger">*</span></label>
+                            <input type="text" id="productName" name="name" class="form-control" value="{{ product.name|default:'' }}" placeholder="{% if is_pharma %}e.g., Crocin 650mg, Augmentin 625 Duo{% else %}Enter product or item name{% endif %}" required>
                         </div>
                         <div class="col-md-6 product-field">
-                            <label for="packSize">Packaging / Pack Size <span class="text-danger">*</span></label>
-                            <input type="text" id="packSize" name="pack_size" class="form-control" value="{{ product.pack_size|default:'' }}" placeholder="e.g., 10 Tab, 100ml Bottle, 1 Vial" required>
+                            <label for="packSize">{% if is_pharma %}Packaging / Pack Size{% else %}Pack / Unit Description{% endif %} <span class="text-danger">*</span></label>
+                            <input type="text" id="packSize" name="pack_size" class="form-control" value="{{ product.pack_size|default:'' }}" placeholder="{% if is_pharma %}e.g., 10 Tab, 100ml Bottle, 1 Vial{% else %}e.g., 1 Box, 12 Pieces, 500g Pack{% endif %}" required>
                             <div class="form-text">Enter the sale pack configuration, such as 10 tablets per strip.</div>
                         </div>
                     </div>
