@@ -408,6 +408,12 @@ def product_create(request):
         company_id = request.POST.get('company')
         drug_id = request.POST.get('drug_composition') if is_pharma else None if is_pharma else None
         type_id = request.POST.get('product_type')
+        if not type_id and not is_pharma:
+            generic_type, _ = ProductTypeMaster.objects.get_or_create(
+                name='General Item',
+                defaults={'created_by': request.user if request.user.is_authenticated else None}
+            )
+            type_id = generic_type.pk
         tax_slab_id = request.POST.get('tax_slab')
         schedule_id = request.POST.get('schedule') if is_pharma else None if is_pharma else None
         pack_size = request.POST.get('pack_size')
@@ -528,6 +534,12 @@ def product_edit(request, pk):
         if drug_id is not None:
             product.drug_composition_id = drug_id if drug_id else None
         type_id = request.POST.get('product_type')
+        if not type_id and not is_pharma:
+            generic_type, _ = ProductTypeMaster.objects.get_or_create(
+                name='General Item',
+                defaults={'created_by': request.user if request.user.is_authenticated else None}
+            )
+            type_id = generic_type.pk
         if type_id:
             product.product_type_id = type_id
         
