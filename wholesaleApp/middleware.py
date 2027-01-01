@@ -1,3 +1,4 @@
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
 from wholesaleApp.models.tenant import Tenant, set_current_tenant
@@ -13,7 +14,7 @@ class TenantMiddleware:
     def _get_profile(user):
         try:
             return user.profile
-        except (AttributeError, user.__class__.profile.RelatedObjectDoesNotExist):
+        except (AttributeError, ObjectDoesNotExist):
             return None
 
     def _get_accessible_tenants(self, user, is_platform_admin):
