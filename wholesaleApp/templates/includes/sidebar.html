@@ -7,7 +7,7 @@
                 <h5 class="text-white mb-0 text-truncate fw-bold" title="{{ current_tenant.company_name|default:'Easy Pharma' }}">
                     {{ current_tenant.company_name|default:"Easy Pharma" }}
                 </h5>
-                <small class="text-white opacity-75 small" style="font-size: 0.72rem;">Wholesale Management</small>
+                <small class="text-white opacity-75 small" style="font-size: 0.72rem;">{{ current_tenant.get_industry_display|default:"Wholesale Management" }}</small>
             </div>
         </div>
         <button class="btn btn-sm text-white-50 p-1 d-md-none border-0" type="button" onclick="toggleSidebar()" title="Close Sidebar">
@@ -106,16 +106,18 @@
                         {% if 'product_view' in user_perms %}
                         <li class="nav-item"><a href="{% url 'product_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Product Master</span></a></li>
                         <li class="nav-item"><a href="{% url 'company_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Company Master</span></a></li>
-                        <li class="nav-item"><a href="{% url 'mr_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">MR Master (Sales Rep)</span></a></li>
+                        {% if current_tenant.industry == "pharma" %}<li class="nav-item"><a href="{% url 'mr_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Medical Representative</span></a></li>{% endif %}
                         {% endif %}
                         {% if 'area_view' in user_perms %}
                         <li class="nav-item"><a href="{% url 'area_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Area Master</span></a></li>
                         {% endif %}
                         {% if 'product_view' in user_perms %}
                         <li class="nav-item"><a href="{% url 'tax_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Tax Master (GST Slabs)</span></a></li>
-                        <li class="nav-item"><a href="{% url 'drug_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Drug Salt</span></a></li>
-                        <li class="nav-item"><a href="{% url 'type_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Product Type / Form</span></a></li>
+                        {% if current_tenant.industry == "pharma" %}
+                        <li class="nav-item"><a href="{% url 'drug_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Drug Composition</span></a></li>
+                        <li class="nav-item"><a href="{% url 'type_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Dosage Form</span></a></li>
                         <li class="nav-item"><a href="{% url 'schedule_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Schedule Master</span></a></li>
+                        {% endif %}
                         <li class="nav-item"><a href="{% url 'scheme_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Scheme / Discount</span></a></li>
                         {% endif %}
                     </ul>
@@ -223,6 +225,7 @@
                         <li class="nav-item"><a href="{% url 'tenant_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Tenant Management</span></a></li>
                         {% endif %}
                         {% if user.is_superuser or user_profile.is_tenant_admin %}
+                        <li class="nav-item"><a href="{% url 'master_configuration' %}" class="nav-link text-light py-1.5"><span class="menu-text">Industry Configuration</span></a></li>
                         <li class="nav-item"><a href="{% url 'user_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">User Management</span></a></li>
                         <li class="nav-item"><a href="{% url 'user_permission_matrix' %}" class="nav-link text-light py-1.5"><span class="menu-text">Permissions Matrix</span></a></li>
                         <li class="nav-item"><a href="{% url 'financial_year_list' %}" class="nav-link text-light py-1.5"><span class="menu-text">Financial Years</span></a></li>
