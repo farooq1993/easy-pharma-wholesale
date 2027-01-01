@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 import logging
-from wholesaleApp.models import CompanyMaster, DrugMaster, ProductTypeMaster, ProductMaster, TaxMaster, ScheduleMaster, Tenant
+from wholesaleApp.models import CompanyMaster, DrugMaster, ProductTypeMaster, ProductMaster, TaxMaster, ScheduleMaster, Tenant, ProductAttributeDefinition, ProductAttributeValue
 from wholesaleApp.views.security_helpers import has_feature_access, log_activity
 
 logger = logging.getLogger(__name__)
@@ -394,6 +394,7 @@ def product_create(request):
     types = ProductTypeMaster.objects.filter(status=True, is_deleted=False)
     tax_slabs = TaxMaster.objects.filter(status=True, is_deleted=False).order_by('rate')
     schedules = ScheduleMaster.objects.filter(status=True, is_deleted=False).order_by('name')
+    custom_attributes = ProductAttributeDefinition.objects.filter(is_active=True).order_by('sort_order', 'name')
     
     if request.method == 'POST':
         name = request.POST.get('name')
@@ -431,6 +432,33 @@ def product_create(request):
             created_by=request.user if request.user.is_authenticated else None
         )
         product.save()
+        for attribute in custom_attributes:
+            raw_value = request.POST.get(f"attribute_{attribute.pk}", "").strip()
+            if attribute.is_required and not raw_value:
+                product.delete()
+                messages.error(request, f"{attribute.name} is required.")
+                return redirect("product_create")
+            if raw_value:
+                value = raw_value
+                if attribute.data_type == "number":
+                    try: value = int(raw_value)
+                    except ValueError:
+                        product.delete()
+                        messages.error(request, f"{attribute.name} must be a whole number.")
+                        return redirect("product_create")
+                elif attribute.data_type == "decimal":
+                    try: value = float(raw_value)
+                    except ValueError:
+                        product.delete()
+                        messages.error(request, f"{attribute.name} must be a valid number.")
+                        return redirect("product_create")
+                elif attribute.data_type == "boolean":
+                    value = raw_value == "true"
+                elif attribute.data_type == "choice" and raw_value not in attribute.options:
+                    product.delete()
+                    messages.error(request, f"Invalid value for {attribute.name}.")
+                    return redirect("product_create")
+                ProductAttributeValue.objects.create(product=product, attribute=attribute, tenant=product.tenant, value=value)
         log_activity(request, "CREATE", "ProductMaster", product.name, object_id=product.id, description=f"Product '{name}' (Pack: {pack_size}, HSN: {hsn_code}, GST: {gst_rate}%) created.")
         from wholesaleApp.utils.list_helpers import invalidate_list_cache
         invalidate_list_cache('products')
@@ -453,6 +481,7 @@ def product_create(request):
         'types': types,
         'tax_slabs': tax_slabs,
         'schedules': schedules,
+        'custom_attributes': custom_attributes,
         'page_title': 'Add New Product (Item)'
     }
     return render(request, 'products/product_form.html', context)
@@ -471,6 +500,8 @@ def product_edit(request, pk):
     types = ProductTypeMaster.objects.filter(status=True, is_deleted=False)
     tax_slabs = TaxMaster.objects.filter(status=True, is_deleted=False).order_by('rate')
     schedules = ScheduleMaster.objects.filter(status=True, is_deleted=False).order_by('name')
+    custom_attributes = ProductAttributeDefinition.objects.filter(is_active=True).order_by('sort_order', 'name')
+    attribute_values = {item.attribute_id: item.value for item in ProductAttributeValue.objects.filter(product=product)}
     
     if request.method == 'POST':
         name = request.POST.get('name')
@@ -510,6 +541,33 @@ def product_edit(request, pk):
         if 'min_stock' in request.POST and request.POST.get('min_stock'):
             product.min_stock = request.POST.get('min_stock')
         product.save()
+        for attribute in custom_attributes:
+            raw_value = request.POST.get(f"attribute_{attribute.pk}", "").strip()
+            if attribute.is_required and not raw_value:
+                messages.error(request, f"{attribute.name} is required.")
+                return redirect("product_edit", pk=product.pk)
+            if raw_value:
+                value = raw_value
+                if attribute.data_type == "number":
+                    try: value = int(raw_value)
+                    except ValueError:
+                        messages.error(request, f"{attribute.name} must be a whole number.")
+                        return redirect("product_edit", pk=product.pk)
+                elif attribute.data_type == "decimal":
+                    try: value = float(raw_value)
+                    except ValueError:
+                        messages.error(request, f"{attribute.name} must be a valid number.")
+                        return redirect("product_edit", pk=product.pk)
+                elif attribute.data_type == "boolean":
+                    value = raw_value == "true"
+                elif attribute.data_type == "choice" and raw_value not in attribute.options:
+                    messages.error(request, f"Invalid value for {attribute.name}.")
+                    return redirect("product_edit", pk=product.pk)
+                ProductAttributeValue.objects.update_or_create(
+                    tenant=product.tenant, product=product, attribute=attribute, defaults={"value": value}
+                )
+            else:
+                ProductAttributeValue.objects.filter(product=product, attribute=attribute).delete()
         log_activity(request, "UPDATE", "ProductMaster", product.name, object_id=product.id, description=f"Product '{product.name}' updated.")
         from wholesaleApp.utils.list_helpers import invalidate_list_cache
         invalidate_list_cache('products')
@@ -549,6 +607,8 @@ def product_edit(request, pk):
         'types': types,
         'tax_slabs': tax_slabs,
         'schedules': schedules,
+        'custom_attributes': custom_attributes,
+        'attribute_values': attribute_values,
         'page_title': 'Edit Product'
     }
     return render(request, 'products/product_form.html', context)
