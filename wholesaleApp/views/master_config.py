@@ -12,7 +12,7 @@ def master_configuration(request):
     if not has_feature_access(request.user, "product_view"):
         messages.error(request, "You do not have permission to view Master Configuration.")
         return redirect("home")
-    profile = IndustryProfile.objects.first()
+    profile = IndustryProfile.objects.filter(tenant=getattr(request, "tenant", None)).first()
     attributes = ProductAttributeDefinition.objects.filter(is_active=True)
     if request.method == "POST":
         if not has_feature_access(request.user, "product_edit"):
