@@ -84,7 +84,7 @@ def tenant_create(request):
                 'state_choices': GST_STATE_CHOICES,
                 'selected_state_code': state_code,
                 'city_value': city,
-                'form_data': request.POST, 'owner_mode': owner_mode,
+                'form_data': request.POST,\n                'owner_mode': owner_mode,
                 'user_perms': get_user_permissions_context(request.user),
             })
         
