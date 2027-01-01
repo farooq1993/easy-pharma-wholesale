@@ -202,17 +202,57 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 </div>
 <script>
-    (() => {
-        const gstinInput = document.querySelector('input[name="gstin"]');
-        const stateSelect = document.getElementById('tenantState');
-        if (!gstinInput || !stateSelect) return;
+(function () {
+    function initTenantForm() {
+        const mode = document.getElementById('ownerMode');
+        const newFields = document.getElementById('newOwnerFields');
+        const existingFields = document.getElementById('existingOwnerFields');
+        const currentFields = document.getElementById('currentOwnerFields');
+        const ownerSelect = document.getElementById('ownerUserId');
 
-        gstinInput.addEventListener('input', () => {
-            const stateCode = gstinInput.value.trim().slice(0, 2);
-            if ([...stateSelect.options].some(option => option.value === stateCode)) {
-                stateSelect.value = stateCode;
+        if (mode && newFields && existingFields && currentFields) {
+            function syncOwnerMode() {
+                const value = mode.value;
+                newFields.classList.toggle('d-none', value !== 'new');
+                existingFields.classList.toggle('d-none', value !== 'existing');
+                currentFields.classList.toggle('d-none', value !== 'current');
+                newFields.querySelectorAll('input').forEach(function (input) {
+                    input.required = value === 'new';
+                });
+                if (ownerSelect) ownerSelect.required = value === 'existing';
             }
-        });
-    })();
+            mode.addEventListener('change', syncOwnerMode);
+            syncOwnerMode();
+        }
+    }
+
+    // Delegate clicks so the eye control works even if the form is initialized later.
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-password-toggle]');
+        if (!button) return;
+
+        const input = document.getElementById(button.getAttribute('data-password-toggle'));
+        if (!input) return;
+
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+
+        const icon = button.querySelector('i');
+        if (icon) {
+            icon.classList.toggle('bi-eye', !show);
+            icon.classList.toggle('bi-eye-slash', show);
+        }
+
+        const label = show ? 'Hide password' : 'Show password';
+        button.setAttribute('aria-label', label);
+        button.setAttribute('title', label);
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initTenantForm);
+    } else {
+        initTenantForm();
+    }
+})();
 </script>
 {% endblock %}
