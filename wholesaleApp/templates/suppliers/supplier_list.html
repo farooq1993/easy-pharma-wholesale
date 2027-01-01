@@ -4,6 +4,23 @@
 {% block page_title %}Supplier Master{% endblock %}
 
 {% block content %}
+<style>
+.master-responsive-table{min-width:760px}
+.master-mobile-label{display:none}
+@media(max-width:767.98px){
+.master-responsive-table{min-width:0}
+.master-responsive-table thead{display:none}
+.master-responsive-table,.master-responsive-table tbody,.master-responsive-table tr,.master-responsive-table td{display:block;width:100%}
+.master-responsive-table tbody{padding:.65rem}
+.master-responsive-table tbody tr{margin-bottom:.7rem;padding:.45rem .75rem;border:1px solid #e5eaf1;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.master-responsive-table tbody td{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;padding:.48rem 0!important;border:0;border-bottom:1px solid #f0f2f5;text-align:right;overflow-wrap:anywhere}
+.master-responsive-table tbody td:last-child{border-bottom:0;justify-content:flex-end}
+.master-responsive-table .master-mobile-label{display:inline-block;flex:0 0 38%;color:#64748b;font-size:.72rem;font-weight:700;text-align:left;text-transform:uppercase}
+.master-responsive-table tbody td:first-child{display:block;text-align:left}
+.master-responsive-table tbody td:first-child .master-mobile-label,.master-responsive-table tbody td:last-child .master-mobile-label{display:none}
+.master-responsive-table .btn{min-height:36px}
+}
+</style>
 
 <!-- Header & Quick Actions -->
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
@@ -53,7 +70,7 @@
 <!-- Table Card -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" style="font-size: 0.88rem;">
+        <table class="table table-hover align-middle mb-0 master-responsive-table" style="font-size: 0.88rem;">
             <thead class="table-light border-bottom text-uppercase text-muted" style="font-size: 0.76rem; letter-spacing: 0.5px;">
                 <tr>
                     <th class="ps-3 py-3">Supplier Name</th>
@@ -70,18 +87,18 @@
             <tbody>
                 {% for supplier in page_obj %}
                 <tr>
-                    <td class="ps-3">
+                    <td class="ps-3"><span class="master-mobile-label">Supplier</span>
                         <strong class="text-dark">{{ supplier.name }}</strong>
                     </td>
-                    <td>{{ supplier.mobile|default:"-" }}</td>
-                    <td><span class="font-monospace text-muted small">{{ supplier.gstin|default:"-" }}</span></td>
-                    <td>
+                    <td><span class="master-mobile-label">Mobile</span>{{ supplier.mobile|default:"-" }}</td>
+                    <td><span class="master-mobile-label">GSTIN</span><span class="font-monospace text-muted small">{{ supplier.gstin|default:"-" }}</span></td>
+                    <td><span class="master-mobile-label">City / State</span>
                         <div>{{ supplier.city|default:"-" }}</div>
                         {% if supplier.state %}<small class="text-muted">{{ supplier.state }}</small>{% endif %}
                     </td>
-                    <td class="text-end fw-bold text-primary">₹{{ supplier.opening_balance|floatformat:2 }}</td>
-                    <td class="text-end">₹{{ supplier.credit_limit|floatformat:2 }}</td>
-                    <td>{{ supplier.credit_days }} days</td>
+                    <td class="text-end fw-bold text-primary"><span class="master-mobile-label">Balance</span>₹{{ supplier.opening_balance|floatformat:2 }}</td>
+                    <td class="text-end"><span class="master-mobile-label">Credit limit</span>₹{{ supplier.credit_limit|floatformat:2 }}</td>
+                    <td><span class="master-mobile-label">Credit days</span>{{ supplier.credit_days }} days</td>
                     <td>
                         {% if supplier.status %}
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Active</span>
