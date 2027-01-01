@@ -1,7 +1,7 @@
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
-from wholesaleApp.models.tenant import Tenant, set_current_tenant
+from wholesaleApp.models.tenant import Tenant, get_current_tenant, set_current_tenant
 
 
 class TenantMiddleware:
