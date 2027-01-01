@@ -40,6 +40,20 @@ class Tenant(models.Model):
     
     is_active = models.BooleanField(default=True)
     tally_export_enabled = models.BooleanField(default=False, verbose_name="Tally Export Integration Enabled")
+    industry = models.CharField(
+        max_length=32,
+        choices=(
+            ('pharma', 'Pharmaceuticals'),
+            ('fmcg', 'FMCG'),
+            ('electronics', 'Electronics'),
+            ('garments', 'Garments & Apparel'),
+            ('hardware', 'Hardware & Building Materials'),
+            ('general', 'General Wholesale'),
+            ('other', 'Other'),
+        ),
+        default='pharma',
+        verbose_name="Business Industry",
+    )
     business_mode = models.CharField(
         max_length=20,
         choices=(('Wholesale', 'Wholesale Only'), ('Dual', 'Retail + Wholesale (Dual Mode)')),
