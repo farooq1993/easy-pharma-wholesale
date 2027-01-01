@@ -110,8 +110,12 @@ class PurchaseEntryItem(TenantModel):
     wholesale_rate = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Wholesale Rate (₹)")
     rate_c = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Rate C / Special Rate (₹)")
     
-    quantity = models.IntegerField(verbose_name="Billed Qty (Packs)")
-    free_quantity = models.IntegerField(default=0, verbose_name="Free Qty")
+    quantity = models.IntegerField(verbose_name="Billed Qty (Entered Unit)")
+    free_quantity = models.IntegerField(default=0, verbose_name="Free Qty (Entered Unit)")
+    purchase_unit = models.CharField(max_length=10, choices=(("STRIP", "Strip"), ("BOX", "Box")), default="STRIP")
+    free_unit = models.CharField(max_length=10, choices=(("STRIP", "Strip"), ("BOX", "Box")), default="STRIP")
+    strips_per_box_snapshot = models.PositiveIntegerField(default=1)
+    stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     discount_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0.00, verbose_name="Discount (%)")
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Item Total (₹)")
 
