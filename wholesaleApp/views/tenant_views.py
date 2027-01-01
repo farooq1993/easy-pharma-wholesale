@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Q
 import logging
 from wholesaleApp.models.tenant import Tenant
@@ -44,7 +45,27 @@ def tenant_create(request):
         dl_expiry_date = request.POST.get('dl_expiry_date', '').strip() or None
         is_active = request.POST.get('is_active') == 'on'
         business_mode = request.POST.get('business_mode', 'Wholesale').strip()
+        owner_mode = request.POST.get('owner_mode', 'new').strip()
         owner_user_id = request.POST.get('owner_user_id')
+        owner_username = request.POST.get('owner_username', '').strip()
+        owner_password = request.POST.get('owner_password', '')
+        owner_password_confirm = request.POST.get('owner_password_confirm', '')
+        owner_error = None
+
+        if owner_mode == 'new':
+            if not owner_username:
+                owner_error = "Enter a username for the new Owner account."
+            elif User.objects.filter(username__iexact=owner_username).exists():
+                owner_error = "This username is already in use. Choose another username."
+            elif len(owner_password) < 8:
+                owner_error = "Owner password must be at least 8 characters."
+            elif owner_password != owner_password_confirm:
+                owner_error = "Owner passwords do not match."
+        elif owner_mode == 'existing':
+            if not owner_user_id or not User.objects.filter(pk=owner_user_id).exists():
+                owner_error = "Select a valid existing Owner user."
+        else:
+            owner_error = "Select how the Owner account should be created."
 
         gstin_state_code = gst_state_code(gstin=gstin)
         state_error = None
@@ -53,8 +74,8 @@ def tenant_create(request):
         elif gstin_state_code and gstin_state_code != state_code:
             state_error = "Business State / UT must match the state code in the GSTIN."
 
-        if state_error:
-            messages.error(request, state_error)
+        if owner_error or state_error:
+            messages.error(request, owner_error or state_error)
             owner_users = User.objects.all().order_by('username')
             return render(request, 'tenant/tenant_form.html', {
                 'tenant': Tenant(),
@@ -63,35 +84,41 @@ def tenant_create(request):
                 'state_choices': GST_STATE_CHOICES,
                 'selected_state_code': state_code,
                 'city_value': city,
-                'form_data': request.POST,
+                'form_data': request.POST,\n                'owner_mode': owner_mode,
                 'user_perms': get_user_permissions_context(request.user),
             })
         
         owner_user = request.user
-        if owner_user_id:
-            target_user = User.objects.filter(id=owner_user_id).first()
-            if target_user:
-                owner_user = target_user
-
+        if owner_mode == 'existing':
+            owner_user = User.objects.get(pk=owner_user_id)
+        
         if Tenant.objects.filter(name__iexact=name).exists():
             messages.error(request, f"Tenant with name '{name}' already exists.")
         else:
-            tenant = Tenant.objects.create(
-                user=owner_user,
-                name=name,
-                company_name=company_name,
-                address=address,
-                city=city,
-                state_code=state_code,
-                phone=phone,
-                email=email,
-                gstin=gstin,
-                gst_dealer_type=gst_dealer_type,
-                dl_number=dl_number,
-                dl_expiry_date=dl_expiry_date,
-                is_active=is_active,
-                business_mode=business_mode
-            )
+            with transaction.atomic():
+                if owner_mode == 'new':
+                    owner_user = User.objects.create_user(
+                        username=owner_username,
+                        email=email,
+                        password=owner_password,
+                    )
+
+                tenant = Tenant.objects.create(
+                    user=owner_user,
+                    name=name,
+                    company_name=company_name,
+                    address=address,
+                    city=city,
+                    state_code=state_code,
+                    phone=phone,
+                    email=email,
+                    gstin=gstin,
+                    gst_dealer_type=gst_dealer_type,
+                    dl_number=dl_number,
+                    dl_expiry_date=dl_expiry_date,
+                    is_active=is_active,
+                    business_mode=business_mode
+                )
             log_activity(request, "CREATE", "Tenant", tenant.company_name, object_id=tenant.id, description=f"New firm/tenant '{company_name}' created for user '{owner_user.username}'.")
             
             # Link owner user's profile to the new tenant
@@ -115,7 +142,7 @@ def tenant_create(request):
         'page_title': 'Create New Tenant (Firm / Shop)',
         'state_choices': GST_STATE_CHOICES,
         'selected_state_code': '',
-        'city_value': '',
+        'city_value': '',\n        'owner_mode': 'new',
         'user_perms': get_user_permissions_context(request.user)
     }
     return render(request, 'tenant/tenant_form.html', context)
