@@ -1,4 +1,4 @@
-# Align tenant foreign keys with the nullable TenantModel definition.
+# Match the inherited TenantModel field definition exactly.
 from django.db import migrations, models
 import django.db.models.deletion
 
@@ -16,7 +16,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="industryprofile_records",
+                related_name="%(class)s_records",
                 to="wholesaleApp.tenant",
             ),
         ),
@@ -27,7 +27,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="productattributedefinition_records",
+                related_name="%(class)s_records",
                 to="wholesaleApp.tenant",
             ),
         ),
@@ -38,7 +38,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=django.db.models.deletion.CASCADE,
-                related_name="productattributevalue_records",
+                related_name="%(class)s_records",
                 to="wholesaleApp.tenant",
             ),
         ),
