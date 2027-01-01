@@ -2,7 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render, get_object_or_404
-from django.utils.text import slugify\nfrom django.views.decorators.http import require_POST
+from django.utils.text import slugify
+from django.views.decorators.http import require_POST
 from wholesaleApp.models import IndustryProfile, ProductAttributeDefinition
 from wholesaleApp.views.security_helpers import has_feature_access
 
@@ -12,7 +13,8 @@ def master_configuration(request):
     if not has_feature_access(request.user, "product_view"):
         messages.error(request, "You do not have permission to view Master Configuration.")
         return redirect("home")
-    tenant = getattr(request, "tenant", None)\n    profile = IndustryProfile.objects.filter(tenant=tenant).first() if tenant else None
+    tenant = getattr(request, "tenant", None)
+    profile = IndustryProfile.objects.filter(tenant=tenant).first() if tenant else None
     attributes = ProductAttributeDefinition.objects.filter(is_active=True, tenant=tenant) if tenant else ProductAttributeDefinition.objects.none()
     if request.method == "POST":
         if not tenant:\n            messages.error(request, "No active tenant selected.")\n            return redirect("home")\n        if not getattr(request, "tenant", None):\n        messages.error(request, "No active tenant selected.")\n        return redirect("home")\n    if not has_feature_access(request.user, "product_edit"):
