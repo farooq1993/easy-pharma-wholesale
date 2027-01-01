@@ -84,7 +84,7 @@ def tenant_create(request):
                 'state_choices': GST_STATE_CHOICES,
                 'selected_state_code': state_code,
                 'city_value': city,
-                'form_data': request.POST,\n                'owner_mode': owner_mode,
+                'form_data': request.POST, 'owner_mode': owner_mode,
                 'user_perms': get_user_permissions_context(request.user),
             })
         
@@ -142,7 +142,7 @@ def tenant_create(request):
         'page_title': 'Create New Tenant (Firm / Shop)',
         'state_choices': GST_STATE_CHOICES,
         'selected_state_code': '',
-        'city_value': '',\n        'owner_mode': 'new',
+        'city_value': '','owner_mode': 'new',
         'user_perms': get_user_permissions_context(request.user)
     }
     return render(request, 'tenant/tenant_form.html', context)
