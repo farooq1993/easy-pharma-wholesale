@@ -1,149 +1,227 @@
-// EasyPharma Wholesale - Main JavaScript
+// EasyPharma Wholesale - Shared UI utilities
 
-document.addEventListener('DOMContentLoaded', function() {
-    // Initialize tooltips and popovers if needed
-    initializeUI();
-});
+(function () {
+    'use strict';
 
-function initializeUI() {
-    // Add any global UI initialization here
-    console.log('EasyPharma Wholesale initialized');
-}
+    const CSRF_UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-// Format currency
-function formatCurrency(value) {
-    return '₹' + parseFloat(value).toFixed(2);
-}
+    document.addEventListener('DOMContentLoaded', initializeUI);
 
-// Format date
-function formatDate(dateString) {
-    const options = { year: 'numeric', month: 'short', day: 'numeric' };
-    return new Date(dateString).toLocaleDateString('en-IN', options);
-}
+    function initializeUI() {
+        // Keep global initialisation here so page scripts can safely load in the head.
+        console.info('EasyPharma Wholesale initialized');
 
-// Fetch API helper
-async function fetchAPI(url, options = {}) {
-    try {
-        const response = await fetch(url, {
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken'),
-                ...options.headers
-            },
-            ...options
+        const searchInputs = document.querySelectorAll('input[name="search"]');
+        searchInputs.forEach((input) => {
+            input.addEventListener('input', debounce(() => {
+                // Search auto-submit is intentionally opt-in per page.
+            }, 500));
         });
-        
+    }
+
+    function formatCurrency(value) {
+        const amount = Number(value);
+        if (!Number.isFinite(amount)) return '₹0.00';
+
+        return new Intl.NumberFormat('en-IN', {
+            style: 'currency',
+            currency: 'INR',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        }).format(amount);
+    }
+
+    function formatDate(dateString) {
+        if (!dateString) return '—';
+
+        const date = new Date(dateString);
+        if (Number.isNaN(date.getTime())) return '—';
+
+        return new Intl.DateTimeFormat('en-IN', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+        }).format(date);
+    }
+
+    async function fetchAPI(url, options = {}) {
+        const method = (options.method || 'GET').toUpperCase();
+        const headers = new Headers(options.headers || {});
+        const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+
+        if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+        if (options.body != null && !isFormData && !headers.has('Content-Type')) {
+            headers.set('Content-Type', 'application/json');
+        }
+
+        if (CSRF_UNSAFE_METHODS.has(method) && !headers.has('X-CSRFToken')) {
+            const csrfToken = getCookie('csrftoken');
+            if (csrfToken) headers.set('X-CSRFToken', csrfToken);
+        }
+
+        const response = await fetch(url, { ...options, method, headers });
+
         if (!response.ok) {
-            throw new Error(`API error: ${response.statusText}`);
-        }
-        
-        return await response.json();
-    } catch (error) {
-        console.error('Fetch error:', error);
-        throw error;
-    }
-}
-
-// Get CSRF token
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
+            let detail = response.statusText || 'Request failed';
+            try {
+                const errorData = await response.json();
+                detail = errorData.detail || errorData.message || detail;
+            } catch (_) {
+                // Keep the HTTP status text when the response is not JSON.
             }
+            throw new Error(`API error (${response.status}): ${detail}`);
         }
+
+        if (response.status === 204) return null;
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) return response.json();
+        return response.text();
     }
-    return cookieValue;
-}
 
-// Show notification
-function showNotification(message, type = 'success') {
-    const notification = document.createElement('div');
-    notification.className = `alert alert-${type}`;
-    notification.innerHTML = `
-        <i class="fas fa-check-circle"></i>
-        ${message}
-    `;
-    notification.style.position = 'fixed';
-    notification.style.top = '20px';
-    notification.style.right = '20px';
-    notification.style.zIndex = '9999';
-    notification.style.minWidth = '300px';
-    
-    document.body.appendChild(notification);
-    
-    setTimeout(() => {
-        notification.remove();
-    }, 3000);
-}
+    function getCookie(name) {
+        if (!document.cookie) return null;
 
-// Confirm delete
-function confirmDelete(message = 'Are you sure you want to delete this item?') {
-    return confirm(message);
-}
+        const prefix = `${name}=`;
+        const cookie = document.cookie.split(';').map((item) => item.trim())
+            .find((item) => item.startsWith(prefix));
 
-// Export to CSV
-function exportToCSV(filename, data) {
-    const csv = convertToCSV(data);
-    const link = document.createElement('a');
-    link.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-    link.download = filename;
-    link.click();
-}
-
-function convertToCSV(data) {
-    if (!data || data.length === 0) return '';
-    
-    const headers = Object.keys(data[0]);
-    const csv = [headers.join(',')];
-    
-    for (const row of data) {
-        const values = headers.map(header => {
-            const value = row[header];
-            return typeof value === 'string' && value.includes(',') 
-                ? `"${value}"` 
-                : value;
-        });
-        csv.push(values.join(','));
+        return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : null;
     }
-    
-    return csv.join('\n');
-}
 
-// Print page
-function printPage(title) {
-    const printWindow = window.open('', '', 'height=600,width=800');
-    printWindow.document.write('<html><head><title>' + title + '</title>');
-    printWindow.document.write('<link rel="stylesheet" href="' + window.location.origin + '/static/css/style.css">');
-    printWindow.document.write('</head><body>');
-    printWindow.document.write(document.body.innerHTML);
-    printWindow.document.write('</body></html>');
-    printWindow.document.close();
-    printWindow.print();
-}
-
-// Debounce function
-function debounce(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
+    function showNotification(message, type = 'success') {
+        const allowedTypes = new Set(['success', 'danger', 'warning', 'info', 'primary']);
+        const safeType = allowedTypes.has(type) ? type : 'info';
+        const icons = {
+            success: 'bi-check-circle-fill',
+            danger: 'bi-exclamation-triangle-fill',
+            warning: 'bi-exclamation-circle-fill',
+            info: 'bi-info-circle-fill',
+            primary: 'bi-info-circle-fill'
         };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
-    };
-}
 
-// Search with debounce
-const searchInput = document.querySelector('input[name="search"]');
-if (searchInput) {
-    searchInput.addEventListener('input', debounce(function() {
-        // Auto-submit search after 500ms
-        // Uncomment if needed: this.form.submit();
-    }, 500));
-}
+        const notification = document.createElement('div');
+        notification.className = `alert alert-${safeType} d-flex align-items-start gap-2 shadow`;
+        notification.setAttribute('role', safeType === 'danger' ? 'alert' : 'status');
+        notification.setAttribute('aria-live', safeType === 'danger' ? 'assertive' : 'polite');
+        notification.style.cssText = [
+            'position:fixed',
+            'top:20px',
+            'right:20px',
+            'z-index:9999',
+            'min-width:min(300px, calc(100vw - 40px))',
+            'max-width:calc(100vw - 40px)',
+            'margin:0'
+        ].join(';');
+
+        const icon = document.createElement('i');
+        icon.className = `bi ${icons[safeType]}`;
+        icon.setAttribute('aria-hidden', 'true');
+
+        const text = document.createElement('span');
+        text.textContent = String(message ?? '');
+
+        notification.append(icon, text);
+        document.body.appendChild(notification);
+
+        window.setTimeout(() => notification.remove(), 3500);
+        return notification;
+    }
+
+    function confirmDelete(message = 'Are you sure you want to delete this item?') {
+        return window.confirm(message);
+    }
+
+    function escapeCSVValue(value) {
+        let text = value == null ? '' : String(value);
+
+        // Prevent spreadsheet formula execution for values originating from data.
+        if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`;
+
+        return `"${text.replace(/"/g, '""')}"`;
+    }
+
+    function convertToCSV(data) {
+        if (!Array.isArray(data) || data.length === 0) return '';
+
+        const headers = Object.keys(data[0]);
+        const rows = [
+            headers.map(escapeCSVValue).join(','),
+            ...data.map((row) => headers.map((header) => escapeCSVValue(row?.[header])).join(','))
+        ];
+
+        return rows.join('\r\n');
+    }
+
+    function exportToCSV(filename, data) {
+        const csv = convertToCSV(data);
+        if (!csv) return;
+
+        const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename || 'export.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(objectUrl);
+    }
+
+    function printPage(title = document.title) {
+        const printWindow = window.open('', '_blank', 'height=700,width=1000');
+        if (!printWindow) {
+            showNotification('Please allow pop-ups to print this page.', 'warning');
+            return;
+        }
+
+        const safeTitle = String(title || document.title);
+        const stylesheets = [
+            'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
+            new URL('/static/css/erp-modern.css', window.location.origin).href
+        ];
+
+        printWindow.document.open();
+        printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title></title>');
+        stylesheets.forEach((href) => {
+            const link = printWindow.document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = href;
+            printWindow.document.head.appendChild(link);
+        });
+        printWindow.document.title = safeTitle;
+        printWindow.document.close();
+
+        const content = printWindow.document.createElement('main');
+        content.innerHTML = document.body.innerHTML;
+        printWindow.document.body.appendChild(content);
+        printWindow.focus();
+
+        printWindow.addEventListener('load', () => {
+            printWindow.print();
+            printWindow.close();
+        }, { once: true });
+    }
+
+    function debounce(func, wait = 300) {
+        let timeoutId;
+        return function debounced(...args) {
+            window.clearTimeout(timeoutId);
+            timeoutId = window.setTimeout(() => func.apply(this, args), wait);
+        };
+    }
+
+    // Preserve the existing global API used by templates and page-specific scripts.
+    Object.assign(window, {
+        formatCurrency,
+        formatDate,
+        fetchAPI,
+        getCookie,
+        showNotification,
+        confirmDelete,
+        exportToCSV,
+        convertToCSV,
+        printPage,
+        debounce
+    });
+})();
