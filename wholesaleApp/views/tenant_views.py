@@ -124,12 +124,21 @@ def tenant_create(request):
                     business_mode=business_mode,
                     industry=industry,
                 )
-                IndustryProfile.objects.create(
-                    tenant=tenant,
-                    industry=industry,
-                    display_name=company_name,
-                    is_configured=True,
-                )
+                # Tenant creation can happen while the request is scoped to an
+                # existing tenant. Switch context only for this new tenant-owned
+                # profile write, then restore the request context.
+                from wholesaleApp.models.tenant import get_current_tenant, set_current_tenant
+                previous_tenant = get_current_tenant()
+                try:
+                    set_current_tenant(tenant)
+                    IndustryProfile.objects.create(
+                        tenant=tenant,
+                        industry=industry,
+                        display_name=company_name,
+                        is_configured=True,
+                    )
+                finally:
+                    set_current_tenant(previous_tenant)
             log_activity(request, "CREATE", "Tenant", tenant.company_name, object_id=tenant.id, description=f"New firm/tenant '{company_name}' created for user '{owner_user.username}'.")
             
             # Link owner user's profile to the new tenant
