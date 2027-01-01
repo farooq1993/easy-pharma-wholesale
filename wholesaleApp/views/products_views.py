@@ -421,6 +421,7 @@ def product_create(request):
         gst_rate = request.POST.get('gst_rate', 12.00)
         min_stock = request.POST.get('min_stock', 10)
         units_per_strip = request.POST.get('units_per_strip', 1)
+        strips_per_box = request.POST.get('strips_per_box', 1)
         scheme_qty = request.POST.get('scheme_qty', 0)
         scheme_free = request.POST.get('scheme_free', 0)
         
@@ -439,6 +440,7 @@ def product_create(request):
             schedule_id=schedule_id if (schedule_id and schedule_id.isdigit()) else None,
             pack_size=pack_size,
             units_per_strip=units_per_strip or 1,
+            strips_per_box=strips_per_box or 1,
             hsn_code=hsn_code,
             gst_rate=gst_rate,
             min_stock=min_stock,
@@ -566,6 +568,8 @@ def product_edit(request, pk):
             product.pack_size = pack_size
         if 'units_per_strip' in request.POST:
             product.units_per_strip = request.POST.get('units_per_strip') or 1
+        if 'strips_per_box' in request.POST:
+            product.strips_per_box = request.POST.get('strips_per_box') or 1
         if 'scheme_qty' in request.POST:
             product.scheme_qty = request.POST.get('scheme_qty') or 0
         if 'scheme_free' in request.POST:
