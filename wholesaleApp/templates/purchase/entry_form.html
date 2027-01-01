@@ -1171,7 +1171,8 @@
 
     function recalcEntryBar() {
         const qty = parseFloat(document.getElementById("entryQty").value) || 0;
-        const prate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
+        const prate = enteredPrate / purchaseFactor;
         const discPct = parseFloat(document.getElementById("entryDiscPct").value) || 0;
         const gstPct = parseFloat(document.getElementById("entryGstPct").value) || 0;
 
@@ -1251,6 +1252,8 @@
         }
 
         const qty = parseInt(document.getElementById("entryQty").value) || 0;
+        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
+        const purchaseFactor = purchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1) : 1;
         const freeQty = parseInt(document.getElementById("entryFree").value) || 0;
         if (qty <= 0 && freeQty <= 0) {
             showToast("Total Quantity (Billed Qty or Free Qty) must be greater than 0.", "warning");
@@ -1283,7 +1286,7 @@
         const rateC = (!isNaN(rateCVal) && rateCVal > 0) ? rateCVal : 0.00;
 
         // Calc line totals (GST reduced by discount)
-        const baseTaxable = qty * prate;
+        const baseTaxable = qty * enteredPrate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -1306,7 +1309,7 @@
                     ${expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${expiryReal}">
                 </td>
-                <td class="fw-bold fs-6">${qty}</td>
+                <td class="fw-bold fs-6">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">${freeQty > 0 ? '+' + freeQty : '-'}</td>
                 <td><span class="badge bg-warning bg-opacity-25 text-dark fw-bold">${gstPct}%</span></td>
                 <td class="fw-semibold">₹${prate.toFixed(2)}</td>
@@ -1324,7 +1327,8 @@
                     <input type="hidden" name="sale_rate[]" value="${srate.toFixed(2)}">
                     <input type="hidden" name="wholesale_rate[]" value="${wrate.toFixed(2)}">
                     <input type="hidden" name="rate_c[]" value="${rateC.toFixed(2)}">
-                    <input type="hidden" name="quantity[]" value="${qty}">
+                    <input type="hidden" name="quantity[]" value="${qty}"
+                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">>
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
@@ -2618,7 +2622,7 @@
                     ${expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${expiryReal}">
                 </td>
-                <td class="fw-bold">${qty}</td>
+                <td class="fw-bold">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">+${freeQty}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
