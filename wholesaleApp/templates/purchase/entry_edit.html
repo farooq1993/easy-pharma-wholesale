@@ -857,7 +857,7 @@
                     <input type="hidden" name="wholesale_rate[]" value="${wrate.toFixed(2)}">
                     <input type="hidden" name="rate_c[]" value="${rateC.toFixed(2)}">
                     <input type="hidden" name="quantity[]" value="${qty}">
-                    <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">
+                    <input type="hidden" name="purchase_unit[]" value="${item.purchaseUnit || \"STRIP\"}">
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
@@ -1042,6 +1042,11 @@
     }
 
     function recalcEntryBar() {
+        const prodId = document.getElementById("entryProdId").value;
+        const selectedUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
+        const purchaseFactor = selectedUnit === "BOX" && productCatalog[prodId]
+            ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1)
+            : 1;
         const enteredPrate = parseFloat(document.getElementById("entryPrate").value) || 0;
         const prate = enteredPrate / purchaseFactor;
         const wrateEl = document.getElementById("entryWrate");
