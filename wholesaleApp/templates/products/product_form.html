@@ -197,6 +197,29 @@
         .product-editor-actions { bottom: .35rem; margin-inline: -.35rem; }
         .product-quick-add kbd { display: none; }
     }
+
+    @media (max-width: 575.98px) {
+        .product-editor { width: 100%; }
+        .product-editor-hero { display: block; margin-bottom: .85rem; }
+        .product-editor-status { margin-top: .65rem; }
+        .product-editor-title { font-size: 1.35rem; line-height: 1.25; }
+        .product-editor-subtitle { font-size: .82rem; }
+        .product-editor-card { border-radius: 12px; }
+        .product-editor-toolbar { align-items: flex-start; flex-wrap: wrap; }
+        .product-editor-body { padding: .8rem; }
+        .product-entry-tip { padding: .7rem; font-size: .78rem; }
+        .product-section { margin-bottom: 1.1rem; padding-bottom: 1.1rem; }
+        .product-section-heading { font-size: .9rem; }
+        .product-field .form-control, .product-field .form-select { min-height: 46px; font-size: 16px; }
+        .product-quick-add { font-size: .72rem; }
+        .product-editor-actions { position: sticky; bottom: .25rem; padding: .65rem; }
+        .product-editor-actions > .d-flex { display: grid !important; grid-template-columns: 1fr 1.4fr; gap: .5rem !important; }
+        .product-editor-actions .btn { padding-inline: .65rem !important; font-size: .82rem; }
+    }
+    @media (max-width: 360px) {
+        .product-editor-actions > .d-flex { grid-template-columns: 1fr; }
+    }
+
 </style>
 
 <div class="product-editor">
