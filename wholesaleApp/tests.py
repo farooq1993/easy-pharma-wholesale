@@ -20,8 +20,8 @@ class TenantAwareTestCase(TestCase):
     def setUp(self):
         super().setUp()
         self.tenant = Tenant.objects.create(
-            name=f\"test-tenant-{self.__class__.__name__.lower()}\",
-            company_name=\"Test Pharmacy\",
+            name=f"test-tenant-{self.__class__.__name__.lower()}",
+            company_name="Test Pharmacy",
             is_active=True,
         )
         set_current_tenant(self.tenant)
