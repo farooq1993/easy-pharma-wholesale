@@ -497,10 +497,12 @@ def product_create(request):
         'tax_slabs': tax_slabs,
         'schedules': schedules,
         'custom_attributes': custom_attributes,
+        'attribute_values': {},
         'industry': industry,
         'is_pharma': is_pharma,
         'page_title': 'Add New Product (Item)'
     }
+    
     return render(request, 'products/product_form.html', context)
 
 @login_required
