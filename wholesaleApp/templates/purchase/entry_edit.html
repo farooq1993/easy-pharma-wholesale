@@ -228,11 +228,16 @@
                                     <input type="number" id="entryQty" class="form-control billing-input text-center fw-bold" value="1" min="1" oninput="recalcEntryBar()" aria-label="Purchase quantity">
                                 </div>
                             </div>
-                            <div style="min-width: 60px; flex: 0.6;">
-                                <label class="form-label text-muted small fw-bold mb-1" style="font-size: 0.72rem;">FREE</label>
-                                <input type="number" id="entryFree" class="form-control billing-input text-center" value="0" min="0">
-                            
+                            <div style="min-width: 112px; flex: 0.9;">
+                                <label class="form-label text-muted small fw-bold mb-1" style="font-size: 0.72rem;">FREE QTY / UNIT</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="entryFree" class="form-control billing-input text-center" value="0" min="0" aria-label="Free quantity">
+                                    <select id="entryFreeUnit" class="form-select border-primary-subtle fw-semibold" style="max-width: 66px;" aria-label="Free quantity unit">
+                                        <option value="STRIP" selected>STRIP</option>
+                                        <option value="BOX">BOX</option>
+                                    </select>
                                 </div>
+                            </div>
                             <div style="min-width: 85px; flex: 0.9;">
                                 <label class="form-label text-muted small fw-bold mb-1" style="font-size: 0.72rem;">P. RATE(₹)</label>
                                 <input type="number" id="entryPrate" class="form-control billing-input text-end" placeholder="0.00" step="0.01" min="0" oninput="recalcEntryBar()">
@@ -780,6 +785,7 @@
             rateC: "{{ item.rate_c|default:'0.00' }}",
             quantity: "{{ item.quantity }}",
             freeQuantity: "{{ item.free_quantity }}",
+            freeUnit: "{{ item.free_unit|default:'STRIP' }}",
             purchaseUnit: "{{ item.purchase_unit|default:'STRIP' }}",
             stripsPerBox: "{{ item.strips_per_box_snapshot|default:1 }}",
             discountPercentage: "{{ item.discount_percentage }}",
@@ -823,6 +829,7 @@
 
         const qty = parseInt(item.quantity) || 0;
         const freeQty = parseInt(item.freeQuantity) || 0;
+        const freeUnit = item.freeUnit || item.purchaseUnit || "STRIP";
         const prate = parseFloat(item.purchaseRate) || 0;
         const discPct = parseFloat(item.discountPercentage) || 0;
         const gstPct = parseFloat(item.gstRate) || 0;
@@ -831,7 +838,8 @@
         const wrate = parseFloat(item.wholesaleRate) || 0;
         const rateC = parseFloat(item.rateC) || 0;
 
-        const baseTaxable = qty * prate;
+        const purchaseFactor = (item.purchaseUnit || "STRIP") === "BOX" ? Math.max(1, parseInt(item.stripsPerBox, 10) || 1) : 1;
+        const baseTaxable = qty * prate * purchaseFactor;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -852,7 +860,7 @@
                     <input type="hidden" name="expiry_date[]" value="${item.expiryReal}">
                 </td>
                 <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
-                <td class="text-muted">+${freeQty}</td>
+                <td class="text-muted">+${freeQty} ${freeUnit}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
@@ -871,6 +879,7 @@
                     <input type="hidden" name="quantity[]" value="${qty}">
                     <input type="hidden" name="purchase_unit[]" value="${item.purchaseUnit || "STRIP"}">
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
+                    <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
                     
@@ -1131,6 +1140,7 @@
         const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
         const purchaseFactor = purchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1) : 1;
         const freeQty = parseInt(document.getElementById("entryFree").value) || 0;
+        const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
         if (qty <= 0 && freeQty <= 0) {
             showToast("Total Quantity (Billed Qty or Free Qty) must be greater than 0.", "warning");
             document.getElementById("entryQty").focus();
@@ -1186,8 +1196,8 @@
                     ${expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${expiryReal}">
                 </td>
-                <td class="fw-bold">${qty}</td>
-                <td class="text-muted">+${freeQty}</td>
+                <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
+                <td class="text-muted">+${freeQty} ${freeUnit}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
@@ -1206,6 +1216,7 @@
                     <input type="hidden" name="quantity[]" value="${qty}">
                     <input type="hidden" name="purchase_unit[]" value="${purchaseUnit}">
                     <input type="hidden" name="free_quantity[]" value="${freeQty}">
+                    <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
                     
@@ -1230,6 +1241,7 @@
         document.getElementById("entryQty").value = "1";
         document.getElementById("entryPurchaseUnit").value = "UNIT";
         document.getElementById("entryFree").value = "0";
+        document.getElementById("entryFreeUnit").value = "STRIP";
         document.getElementById("entryPrate").value = "";
         document.getElementById("entryDiscPct").value = "0";
         document.getElementById("entryWrate").value = "";
@@ -1254,6 +1266,7 @@
         const expiryMask = row.children[2].innerText.trim();
         const qty = row.querySelector("input[name='quantity[]']").value;
         const freeQty = row.querySelector("input[name='free_quantity[]']").value;
+        const freeUnit = row.querySelector("input[name='free_unit[]']")?.value || "STRIP";
         const prate = row.querySelector("input[name='purchase_rate[]']").value;
         const discPct = row.querySelector("input[name='discount_percentage[]']").value;
         const wrate = row.querySelector("input[name='wholesale_rate[]']").value;
@@ -1267,11 +1280,13 @@
         document.getElementById("entryExpiry").value = expiryMask;
         document.getElementById("entryQty").value = qty;
         document.getElementById("entryFree").value = freeQty;
-        document.getElementById("entryPrate").value = prate;
+        document.getElementById("entryFreeUnit").value = freeUnit;
+        document.getElementById("entryPrate").value = (parseFloat(prate) * (row.querySelector("input[name='purchase_unit[]']")?.value === "BOX" ? Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1) : 1)).toFixed(2);
         document.getElementById("entryDiscPct").value = discPct;
         document.getElementById("entrySrate").value = srate;
-        document.getElementById("entryWrate").value = wrate;
-        document.getElementById("entryRateC").value = rateC;
+        document.getElementById("entryPurchaseUnit").value = row.querySelector("input[name='purchase_unit[]']")?.value || "STRIP";
+        document.getElementById("entryWrate").value = (parseFloat(wrate) * (row.querySelector("input[name='purchase_unit[]']")?.value === "BOX" ? Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1) : 1)).toFixed(2);
+        document.getElementById("entryRateC").value = (parseFloat(rateC) * (row.querySelector("input[name='purchase_unit[]']")?.value === "BOX" ? Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1) : 1)).toFixed(2);
         document.getElementById("entryMrp").value = mrp;
 
         if (productCatalog[prodId]) {
