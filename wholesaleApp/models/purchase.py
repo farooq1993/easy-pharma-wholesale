@@ -15,6 +15,9 @@ class ProductBatch(TenantModel):
     wholesale_rate = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Wholesale Rate (₹)")
     rate_c = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Rate C / Special Rate (₹)")
     quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000, verbose_name="Available Stock (Packs)")
+    quarantine_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0, verbose_name="Returned Stock in Quarantine")
+    damaged_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0, verbose_name="Damaged Returned Stock")
+    expired_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0, verbose_name="Expired Returned Stock")
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
