@@ -1378,7 +1378,7 @@ def delivery_management(request):
         profile__tenant=tenant,
         profile__role__in=['Delivery Boy', 'Salesman', 'MR']
     ).select_related('profile').order_by('username')
-    areas = AreaMaster.objects.all().order_by('city', 'area_name')
+    areas = AreaMaster.objects.all().order_by('city')
     selected_area = request.GET.get('area', '')
     selected_staff = request.GET.get('staff', '')
     selected_status = request.GET.get('status', '')
