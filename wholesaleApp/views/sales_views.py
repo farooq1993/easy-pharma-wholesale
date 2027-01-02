@@ -764,7 +764,7 @@ def invoice_print(request, pk):
             pending_amount = inv_amount - remaining_payment
             remaining_payment = Decimal('0.00')
             
-            days_old = (today - inv.invoice_date).days
+            days_old = (today - inv['invoice_date']).days
             if days_old < 0:
                 days_old = 0
             
