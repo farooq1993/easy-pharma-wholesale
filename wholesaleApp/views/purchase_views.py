@@ -1103,8 +1103,9 @@ def scan_purchase_bill(request):
 
     def normalize_expiry(raw_value):
         """
-        Return expiry as YYYY-MM-DD.
-        MM/YY and MM/YYYY are converted to the month's last day.
+        Return expiry in the pharmacy-friendly MM/YY format for the AI preview.
+        The final purchase form converts this to YYYY-MM-DD for the DateField.
+        Accept ISO dates and MM/YY or MM/YYYY from OCR.
         Invalid or missing values return an empty string.
         """
         if not raw_value:
@@ -1114,22 +1115,16 @@ def scan_purchase_bill(request):
         if not value:
             return ""
 
-        # Already ISO format.
+        # Gemini may return YYYY-MM-DD even though invoice expiry is month/year.
         parsed = parse_date(value)
         if parsed:
-            return parsed.isoformat()
+            return parsed.strftime("%m/%y")
 
-        # Normalize separators.
         value = value.replace("-", "/").replace(".", "/").strip()
-
         for fmt in ("%m/%y", "%m/%Y"):
             try:
                 parsed = datetime.strptime(value, fmt).date()
-                last_day = calendar.monthrange(
-                    parsed.year,
-                    parsed.month
-                )[1]
-                return parsed.replace(day=last_day).isoformat()
+                return parsed.strftime("%m/%y")
             except ValueError:
                 continue
 
