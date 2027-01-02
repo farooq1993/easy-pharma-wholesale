@@ -81,6 +81,10 @@ class PurchaseOrderItem(TenantModel):
 
 # ==================== PURCHASE ENTRY ====================
 class PurchaseEntry(TenantModel):
+    purchase_order = models.ForeignKey(
+        PurchaseOrder, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='purchase_entries', verbose_name="Source Purchase Order"
+    )
     invoice_number = models.CharField(max_length=100, verbose_name="Supplier Invoice No")
     supplier = models.ForeignKey(SupplierMaster, on_delete=models.PROTECT, related_name='purchase_entries', verbose_name="Supplier")
     entry_date = models.DateField(auto_now_add=True, verbose_name="Date Recorded")
@@ -110,6 +114,10 @@ class PurchaseEntry(TenantModel):
 
 class PurchaseEntryItem(TenantModel):
     purchase_entry = models.ForeignKey(PurchaseEntry, on_delete=models.CASCADE, related_name='items')
+    purchase_order_item = models.ForeignKey(
+        PurchaseOrderItem, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='purchase_entry_items', verbose_name="Source Purchase Order Item"
+    )
     product = models.ForeignKey(ProductMaster, on_delete=models.PROTECT, verbose_name="Product")
     batch_number = models.CharField(max_length=100, verbose_name="Batch Number")
     expiry_date = models.DateField(verbose_name="Expiry Date")

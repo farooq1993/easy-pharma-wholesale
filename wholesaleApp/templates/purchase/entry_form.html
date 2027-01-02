@@ -137,6 +137,7 @@
 
 <div class="container-fluid px-0">
     <form method="POST" id="entryForm" enctype="multipart/form-data">
+        <input type="hidden" name="purchase_order_id" id="sourcePurchaseOrderId" value="{{ preselected_po.id|default:'' }}">
         {% csrf_token %}
 
         <!-- Top Header Action Buttons -->
@@ -173,8 +174,8 @@
                                 <label class="form-label text-muted small fw-bold mb-1">SUPPLIER <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <div class="combobox-container flex-grow-1">
-                                        <input type="text" id="supplierSearch" class="form-control billing-input combobox-input" placeholder="SEARCH SUPPLIER..." required>
-                                        <input type="hidden" name="supplier" id="supplierSelect" class="combobox-hidden-value" required>
+                                        <input type="text" id="supplierSearch" class="form-control billing-input combobox-input" placeholder="SEARCH SUPPLIER..." value="{{ preselected_supplier_name|default:''|escape }}" required>
+                                        <input type="hidden" name="supplier" id="supplierSelect" class="combobox-hidden-value" value="{{ preselected_supplier_id|default:'' }}" required>
                                         <ul class="combobox-menu shadow-sm"></ul>
                                     </div>
                                     <button type="button" class="btn btn-outline-secondary btn-sm rounded-end-3" onclick="openSupplierModal()" title="Add New Supplier (F4)">
@@ -191,6 +192,40 @@
                                 <label class="form-label text-muted small fw-bold mb-1">DATE <span class="text-danger">*</span></label>
                                 <input type="date" name="invoice_date" id="invoiceDate" class="form-control billing-input" value="{% now 'Y-m-d' %}" required>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Purchase Order import -->
+                <div class="card shadow-sm border-0 rounded-4 mb-4 d-none" id="poImportCard">
+                    <div class="card-body p-3 p-md-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-1"><i class="bi bi-clipboard2-check text-primary me-2"></i>Import from Purchase Order</h6>
+                                <div class="small text-muted">Choose this supplier’s open PO. Product and pending quantity are prefilled; enter actual batch, expiry, MRP and supplier invoice rate.</div>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border">PO → Purchase Invoice</span>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-lg-8">
+                                <label for="supplierPoSelect" class="form-label small fw-bold text-muted">OPEN PURCHASE ORDERS</label>
+                                <select id="supplierPoSelect" class="form-select" disabled><option value="">Select supplier first...</option></select>
+                            </div>
+                            <div class="col-12 col-lg-4 d-flex gap-2">
+                                <button type="button" class="btn btn-outline-secondary flex-fill" id="refreshSupplierPoBtn"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+                                <button type="button" class="btn btn-primary flex-fill" id="loadSupplierPoBtn" disabled><i class="bi bi-download me-1"></i>Load PO</button>
+                            </div>
+                        </div>
+                        <div id="supplierPoHint" class="small text-muted mt-2" aria-live="polite">Select a supplier to check open Purchase Orders.</div>
+                        <div id="poImportQueuePanel" class="d-none mt-3 p-3 rounded-3 border bg-light">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <strong id="poImportQueueTitle">Purchase Order items</strong>
+                                <span class="badge bg-primary" id="poImportQueueProgress">0 / 0</span>
+                            </div>
+                            <div class="progress mb-2" style="height:6px"><div class="progress-bar" id="poImportQueueProgressBar" style="width:0%"></div></div>
+                            <div class="small text-muted mb-3" id="poImportCurrentInfo">Complete the current line and add it to the supplier invoice.</div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="skipPoImportItemBtn">Skip this item</button>
+                            <span class="small text-muted ms-2">Skipped items remain pending on the PO.</span>
                         </div>
                     </div>
                 </div>
@@ -1266,6 +1301,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     }
 
     let itemRowCounter = 0;
+    let currentPoImportItem = null;
+    let poImportQueue = [];
+    let poImportIndex = 0;
+    let activePurchaseOrder = null;
+    let poImportEditMode = false;
+    const poItemDetailsById = new Map();
 
     function addEntryBarToTable() {
         const prodId = document.getElementById("entryProdId").value;
@@ -1294,6 +1335,20 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
         const qty = parseInt(document.getElementById("entryQty").value) || 0;
         const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "UNIT";
+        if (currentPoImportItem) {
+            if (String(currentPoImportItem.product_id) !== String(prodId)) {
+                showToast("Medicine does not match the imported PO line.", "danger");
+                return;
+            }
+            const poUnitFactor = purchaseUnit === "BOX"
+                ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1)
+                : 1;
+            if (qty * poUnitFactor > Number(currentPoImportItem.pending_quantity)) {
+                showToast("Received quantity cannot exceed the PO pending quantity.", "warning");
+                document.getElementById("entryQty").focus();
+                return;
+            }
+        }
         const purchaseFactor = purchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1) : 1;
         const freeQty = parseInt(document.getElementById("entryFree").value) || 0;
         const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
@@ -1380,6 +1435,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
+                    <input type="hidden" name="po_item_id[]" value="${currentPoImportItem ? currentPoImportItem.po_item_id : ''}">
                     
                     <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item">
                         <i class="bi bi-pencil-fill"></i>
@@ -1416,7 +1472,14 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
         recalcEntryBar();
         recalculateOrderSummary();
-        document.getElementById("entryProdSearch").focus();
+        if (currentPoImportItem && !poImportEditMode) {
+            currentPoImportItem = null;
+            advancePoImportQueue();
+        } else {
+            currentPoImportItem = null;
+            poImportEditMode = false;
+            document.getElementById("entryProdSearch").focus();
+        }
     }
 
     function editItemRow(rowId) {
@@ -1424,7 +1487,10 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         if (!row) return;
 
         const prodId = row.querySelector("input[name='product[]']").value;
+        const sourcePoItemId = row.querySelector("input[name='po_item_id[]']")?.value || '';
         const prodName = row.children[0].innerText.trim();
+        currentPoImportItem = sourcePoItemId ? (poItemDetailsById.get(String(sourcePoItemId)) || null) : null;
+        poImportEditMode = Boolean(sourcePoItemId);
         const batch = row.querySelector("input[name='batch_number[]']").value;
         const expiryMask = row.children[2].innerText.trim();
         const qty = row.querySelector("input[name='quantity[]']").value;
@@ -2175,10 +2241,22 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             (id) => {
                 document.getElementById("supplierSelect").value = id;
                 recalculateOrderSummary(); // Update IGST vs CGST+SGST display
+                loadSupplierPurchaseOrders(id);
                 document.getElementById("invoiceNumber").focus();
             },
             () => openSupplierModal()
         );
+
+        if (document.getElementById("supplierSelect").value) {
+            loadSupplierPurchaseOrders(document.getElementById("supplierSelect").value).then(() => {
+                const preselectedPoId = "{{ preselected_po.id|default:'' }}";
+                if (preselectedPoId) {
+                    const poSelect = document.getElementById("supplierPoSelect");
+                    poSelect.value = preselectedPoId;
+                    poSelect.dispatchEvent(new Event('change'));
+                }
+            });
+        }
 
         setupCombobox(
             document.getElementById("entryProdSearch"),
@@ -2206,6 +2284,149 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                 });
             }).catch(() => {});
     };
+
+    async function loadSupplierPurchaseOrders(supplierId) {
+        const card = document.getElementById('poImportCard');
+        const select = document.getElementById('supplierPoSelect');
+        const hint = document.getElementById('supplierPoHint');
+        const loadBtn = document.getElementById('loadSupplierPoBtn');
+        if (!card || !select || !hint || !loadBtn) return;
+        card.classList.remove('d-none');
+        select.disabled = true;
+        loadBtn.disabled = true;
+        select.innerHTML = '<option value="">Loading open Purchase Orders...</option>';
+        hint.textContent = 'Checking this supplier’s open orders...';
+        try {
+            const response = await fetch('/api/purchase-order/supplier-orders/?supplier_id=' + encodeURIComponent(supplierId), {
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            });
+            if (!response.ok) throw new Error('Unable to load Purchase Orders (' + response.status + ').');
+            const data = await response.json();
+            select.replaceChildren(new Option('Select an open Purchase Order...', ''));
+            (data.purchase_orders || []).forEach(order => {
+                select.add(new Option(
+                    order.po_number + ' · ' + order.pending_item_count + ' pending items · ' + order.pending_quantity + ' packs',
+                    order.id
+                ));
+            });
+            select.disabled = !(data.purchase_orders || []).length;
+            hint.textContent = (data.purchase_orders || []).length
+                ? 'Found ' + data.purchase_orders.length + ' open Purchase Order(s) for ' + data.supplier + '.'
+                : 'No open Purchase Orders for this supplier. Manual purchase entry is available below.';
+            select.dataset.orders = JSON.stringify(data.purchase_orders || []);
+            select.dispatchEvent(new Event('change'));
+        } catch (error) {
+            select.innerHTML = '<option value="">Could not load Purchase Orders</option>';
+            hint.textContent = error.message + ' Manual purchase entry is still available.';
+            showToast('Could not load supplier Purchase Orders.', 'warning');
+        }
+    }
+
+    function getSelectedSupplierPo() {
+        const select = document.getElementById('supplierPoSelect');
+        const orders = JSON.parse(select?.dataset.orders || '[]');
+        return orders.find(order => String(order.id) === String(select?.value)) || null;
+    }
+
+    function loadSelectedPurchaseOrder() {
+        const order = getSelectedSupplierPo();
+        if (!order) {
+            showToast('Select an open Purchase Order first.', 'warning');
+            return;
+        }
+        const linkedRows = [...document.querySelectorAll('#invoiceTable input[name="po_item_id[]"]')].some(input => input.value);
+        if (linkedRows && String(activePurchaseOrder?.id) !== String(order.id)) {
+            showToast('This invoice already contains items from another Purchase Order.', 'warning');
+            return;
+        }
+        activePurchaseOrder = order;
+        document.getElementById('sourcePurchaseOrderId').value = String(order.id);
+        poImportQueue = order.items || [];
+        poImportIndex = 0;
+        poItemDetailsById.clear();
+        poImportQueue.forEach(item => poItemDetailsById.set(String(item.po_item_id), item));
+        document.getElementById('poImportQueuePanel').classList.remove('d-none');
+        document.getElementById('poImportQueueTitle').textContent = order.po_number + ' · ' + poImportQueue.length + ' outstanding line(s)';
+        loadNextPurchaseOrderItem();
+    }
+
+    function loadNextPurchaseOrderItem() {
+        const total = poImportQueue.length;
+        const info = document.getElementById('poImportCurrentInfo');
+        const progress = document.getElementById('poImportQueueProgress');
+        const bar = document.getElementById('poImportQueueProgressBar');
+        const skip = document.getElementById('skipPoImportItemBtn');
+        progress.textContent = Math.min(poImportIndex, total) + ' / ' + total;
+        bar.style.width = (total ? Math.min(100, poImportIndex / total * 100) : 100) + '%';
+        if (poImportIndex >= total) {
+            currentPoImportItem = null;
+            info.textContent = 'All PO lines processed. Any quantity not billed remains outstanding on the PO.';
+            skip.disabled = true;
+            return;
+        }
+
+        const item = poImportQueue[poImportIndex];
+        currentPoImportItem = item;
+        skip.disabled = false;
+        const product = productCatalog[item.product_id];
+        if (!product) {
+            info.textContent = item.product_name + ' is missing from Product Master. Skip this line or add the medicine first.';
+            return;
+        }
+
+        document.getElementById('entryProdId').value = String(item.product_id);
+        document.getElementById('entryProdSearch').value = item.product_name + (item.pack_size ? ' (' + item.pack_size + ')' : '');
+        document.getElementById('entryBatch').value = '';
+        document.getElementById('entryExpiry').value = '';
+        document.getElementById('entryPurchaseUnit').value = 'UNIT';
+        document.getElementById('entryQty').value = String(item.pending_quantity);
+        document.getElementById('entryFree').value = '0';
+        document.getElementById('entryFreeUnit').value = 'STRIP';
+        document.getElementById('entryPrate').value = Number(item.expected_rate || 0).toFixed(2);
+        document.getElementById('entryDiscPct').value = '0';
+        document.getElementById('entryGstPct').value = Number(item.gst_rate || product.gst || 0);
+        document.getElementById('entryMrp').value = '';
+        document.getElementById('entrySrate').value = '';
+        document.getElementById('entryWrate').value = '';
+        document.getElementById('entryRateC').value = '';
+        document.getElementById('entrySaleRateUnit').value = 'UNIT';
+        document.getElementById('prodPackBadge').textContent = product.pack || item.pack_size || 'Pack';
+        document.getElementById('prodGstBadge').textContent = (item.gst_rate || product.gst || 0) + '%';
+        document.getElementById('prodLiveBadgeBar').classList.remove('d-none');
+        updateSaleRateUnitHint();
+        recalcEntryBar();
+        info.textContent = 'Line ' + (poImportIndex + 1) + ' of ' + total + ': ' + item.product_name +
+            ' · Ordered ' + item.ordered_quantity + ' · Previously received ' + item.received_quantity +
+            ' · Pending ' + item.pending_quantity + '. Enter Batch, Expiry and MRP. Expected PO rate ₹' +
+            Number(item.expected_rate || 0).toFixed(2) + ' is prefilled; confirm or edit the actual invoice rate.';
+        document.getElementById('entryBatch').focus();
+    }
+
+    function advancePoImportQueue() {
+        if (!activePurchaseOrder || !poImportQueue.length) return;
+        poImportIndex += 1;
+        loadNextPurchaseOrderItem();
+    }
+
+    document.getElementById('loadSupplierPoBtn')?.addEventListener('click', loadSelectedPurchaseOrder);
+    document.getElementById('refreshSupplierPoBtn')?.addEventListener('click', () => {
+        const supplierId = document.getElementById('supplierSelect').value;
+        if (supplierId) loadSupplierPurchaseOrders(supplierId);
+    });
+    document.getElementById('supplierPoSelect')?.addEventListener('change', () => {
+        const order = getSelectedSupplierPo();
+        document.getElementById('loadSupplierPoBtn').disabled = !order;
+        if (order) {
+            document.getElementById('supplierPoHint').textContent =
+                order.po_number + ' · ' + order.pending_item_count + ' outstanding item(s) · ' + order.pending_quantity + ' packs remaining.';
+        }
+    });
+    document.getElementById('skipPoImportItemBtn')?.addEventListener('click', () => {
+        if (!currentPoImportItem) return;
+        currentPoImportItem = null;
+        advancePoImportQueue();
+        showToast('PO line skipped. It remains pending.', 'info');
+    });
 
     function openSupplierModal() {
         const suppGstInput = document.getElementById("suppGst");
