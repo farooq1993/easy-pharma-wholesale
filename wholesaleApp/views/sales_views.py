@@ -1124,7 +1124,7 @@ def api_sales_return_invoices(request):
 
     customer = get_object_or_404(CustomerMaster, pk=int(customer_id), status=True, is_deleted=False)
     invoices = (
-        SalesInvoice.objects.filter(customer=customer, is_retail=False)
+        SalesInvoice.objects.filter(customer=customer, is_retail=False).exclude(status='Cancelled')
         .order_by('-invoice_date', '-id')
         .only('id', 'invoice_number', 'invoice_date', 'gross_amount', 'discount_amount', 'gst_amount', 'net_amount')
     )
@@ -1156,6 +1156,8 @@ def api_sales_return_invoice_lines(request, invoice_id):
         is_retail=False,
         customer__isnull=False,
     )
+    if invoice.status == 'Cancelled':
+        return JsonResponse({'error': 'Cancelled invoices cannot be returned.'}, status=400)
     returned = {
         row['sales_invoice_item_id']: {
             'billed': row['billed'] or Decimal('0'),
@@ -1169,9 +1171,36 @@ def api_sales_return_invoice_lines(request, invoice_id):
         )
     }
 
+    legacy_unlinked_returns = SalesReturnItem.objects.filter(
+        sales_return__customer=invoice.customer,
+        sales_invoice_item__isnull=True,
+        batch_id__in=invoice.items.values_list('batch_id', flat=True),
+    ).exists()
+
+    all_invoice_items = list(invoice.items.select_related('product', 'batch'))
+    product_discount_total = sum(
+        (
+            item.sale_rate * item.quantity * item.discount_percentage / Decimal('100')
+            for item in all_invoice_items
+        ),
+        Decimal('0'),
+    )
+    invoice_gross_with_tax = Decimal('0')
+    for original_item in all_invoice_items:
+        line_taxable = original_item.sale_rate * original_item.quantity * (
+            Decimal('1') - original_item.discount_percentage / Decimal('100')
+        )
+        original_rate = original_item.gst_rate_snapshot if original_item.gst_rate_snapshot is not None else original_item.product.gst_rate
+        invoice_gross_with_tax += line_taxable + (line_taxable * original_rate / Decimal('100'))
+    bill_level_discount = max(Decimal('0'), invoice.discount_amount - product_discount_total)
+    bill_discount_ratio = (
+        min(Decimal('1'), bill_level_discount / invoice_gross_with_tax)
+        if invoice_gross_with_tax > 0 else Decimal('0')
+    )
+
     lines = []
     has_estimated_tax = False
-    for item in invoice.items.all():
+    for item in all_invoice_items:
         prior = returned.get(item.id, {'billed': Decimal('0'), 'free': Decimal('0')})
         remaining_billed = max(Decimal('0'), item.quantity - prior['billed'])
         remaining_free = max(Decimal('0'), item.free_quantity - prior['free'])
@@ -1199,7 +1228,8 @@ def api_sales_return_invoice_lines(request, invoice_id):
             'discount_percentage': str(item.discount_percentage),
             'gst_rate': str(tax_rate),
             'estimated_tax_rate': estimated,
-            'is_expired': bool(item.batch.expiry_date and item.batch.expiry_date < invoice.invoice_date),
+            'is_expired': bool(item.batch.expiry_date and item.batch.expiry_date < datetime.date.today()),
+            'legacy_history_unlinked': legacy_unlinked_returns,
         })
 
     from wholesaleApp.models.tenant import get_current_tenant
@@ -1231,12 +1261,16 @@ def api_sales_return_invoice_lines(request, invoice_id):
             'discount_amount': str(invoice.discount_amount),
             'gst_amount': str(invoice.gst_amount),
             'net_amount': str(invoice.net_amount),
+            'gst_adjustment_eligible_until': _credit_note_gst_deadline(invoice.invoice_date).isoformat(),
+            'bill_discount_ratio': str(bill_discount_ratio),
         },
         'lines': lines,
         'estimated_tax_rate': has_estimated_tax,
+        'legacy_returns_need_review': legacy_unlinked_returns,
     })
 
 
+@login_required
 @transaction.atomic
 def sales_return_list(request):
     from wholesaleApp.models.sales import SalesReturn
@@ -1321,6 +1355,17 @@ def sales_return_create(request):
             if not (len(invoice_item_ids) == len(quantities) == len(free_quantities) == len(dispositions) == len(qc_values)):
                 raise ValidationError("Some return lines are incomplete. Reload the invoice and try again.")
 
+            legacy_unlinked_returns = SalesReturnItem.objects.filter(
+                sales_return__customer=customer,
+                sales_invoice_item__isnull=True,
+                batch_id__in=invoice.items.values_list('batch_id', flat=True),
+            ).exists()
+            if legacy_unlinked_returns:
+                raise ValidationError(
+                    "A legacy return exists for one of this invoice's batches but is not linked to an invoice line. "
+                    "Reconcile that historical return before issuing another Credit Note."
+                )
+
             lines_by_id = {
                 str(item.id): item
                 for item in SalesInvoiceItem.objects.select_for_update()
@@ -1355,9 +1400,12 @@ def sales_return_create(request):
             ) or ''
             annual_filed_raw = (request.POST.get('annual_return_filed_date') or '').strip()
             annual_filed_date = parse_date(annual_filed_raw) if annual_filed_raw else None
+            if annual_filed_raw and not annual_filed_date:
+                raise ValidationError("Enter a valid annual return filing date.")
+            if annual_filed_date and (annual_filed_date < invoice.invoice_date or annual_filed_date > return_date):
+                raise ValidationError("Annual return filing date must be between the original invoice date and Credit Note date.")
             eligible_until = _credit_note_gst_deadline(invoice.invoice_date, annual_filed_date)
             recipient_itc_confirmed = request.POST.get('recipient_itc_compliance_confirmed') == 'on'
-            tax_incidence_confirmed = request.POST.get('tax_incidence_not_passed') == 'on'
             annual_status_confirmed = request.POST.get('annual_return_status_confirmed') == 'on'
             gst_allowed = (
                 note_type == 'GST'
@@ -1366,7 +1414,6 @@ def sales_return_create(request):
                 and bool(supplier_code and buyer_code)
                 and return_date <= eligible_until
                 and recipient_itc_confirmed
-                and tax_incidence_confirmed
                 and annual_status_confirmed
             )
             historical_tax_confirmed = request.POST.get('historical_tax_rate_confirmed') == 'on'
@@ -1374,7 +1421,7 @@ def sales_return_create(request):
             if note_type == 'GST' and not gst_allowed:
                 raise ValidationError(
                     "GST adjustment is not eligible. Check customer GSTIN, supplier/customer state, "
-                    "Section 34 deadline, annual-return status, buyer ITC reversal and tax-incidence confirmations. "
+                    "Section 34 deadline, annual-return status and buyer ITC reversal confirmation. "
                     "Select Commercial Credit Note when GST liability cannot be reduced."
                 )
 
@@ -1455,8 +1502,8 @@ def sales_return_create(request):
                 qc_ok = qc_values[index] == 'on'
                 if disposition == 'SALEABLE' and not qc_ok:
                     raise ValidationError(f"{item.product.name}: QC approval is required before adding returned stock to saleable inventory.")
-                if item.batch.expiry_date and item.batch.expiry_date < return_date and disposition != 'EXPIRED':
-                    raise ValidationError(f"{item.product.name} batch {item.batch.batch_number} is expired and must be recorded as expired stock.")
+                if item.batch.expiry_date and item.batch.expiry_date < datetime.date.today() and disposition != 'EXPIRED':
+                    raise ValidationError(f"{item.product.name} batch {item.batch.batch_number} is expired today and must be recorded as expired stock.")
                 if reason == 'EXPIRED_DRUGS' and disposition != 'EXPIRED':
                     raise ValidationError("Expired medicines must be routed to the expired stock bucket.")
                 if reason == 'DAMAGED_GOODS' and disposition not in {'DAMAGED', 'QUARANTINE'}:
@@ -1533,7 +1580,7 @@ def sales_return_create(request):
                 gst_adjustment_allowed=gst_allowed,
                 gst_adjustment_note=eligibility_note,
                 recipient_itc_compliance_confirmed=request.POST.get('recipient_itc_compliance_confirmed') == 'on',
-                tax_incidence_not_passed=request.POST.get('tax_incidence_not_passed') == 'on',
+                tax_incidence_not_passed=False,
                 annual_return_status_confirmed=request.POST.get('annual_return_status_confirmed') == 'on',
                 annual_return_filed_date=annual_filed_date,
                 gst_adjustment_eligible_until=eligible_until,
@@ -1568,7 +1615,7 @@ def sales_return_create(request):
                 physical_return_qty = row['qty'] + row['free_qty']
                 batch = ProductBatch.objects.select_for_update().get(pk=item.batch_id)
                 if row['disposition'] == 'SALEABLE':
-                    if batch.expiry_date and batch.expiry_date < return_date:
+                    if batch.expiry_date and batch.expiry_date < datetime.date.today():
                         raise ValidationError(f"{item.product.name}: expired goods cannot enter saleable stock.")
                     batch.quantity += physical_return_qty
                 elif row['disposition'] == 'QUARANTINE':
@@ -1621,12 +1668,15 @@ def sales_return_delete(request, pk):
         messages.error(request, "Access Denied: You do not have permission to void Credit Notes.")
         return redirect('sales_return_list')
 
+    if request.method != 'POST':
+        return redirect('sales_return_list')
+
     note = get_object_or_404(SalesReturn.objects.select_for_update(), pk=pk)
     if is_date_in_closed_fy(note.return_date):
         messages.error(request, "Credit Note is in a closed Financial Year and cannot be voided.")
         return redirect('sales_return_list')
-    if note.gst_adjustment_allowed:
-        messages.error(request, "A GST-adjustable Credit Note cannot be deleted. Issue a documented corrective/contra document and follow your GST filing process.")
+    if note.gst_adjustment_allowed or note.is_adjusted or note.adjusted_invoice_id:
+        messages.error(request, "A GST-adjustable or already-adjusted Credit Note cannot be deleted. Use the documented corrective/contra process.")
         return redirect('sales_return_list')
 
     customer = note.customer
