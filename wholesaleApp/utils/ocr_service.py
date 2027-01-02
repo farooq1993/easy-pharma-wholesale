@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import time
+import random
 
 import requests
 from dotenv import load_dotenv
@@ -22,13 +23,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 def extract_purchase_bill_data(uploaded_file):
     """Extract supplier, invoice, tax summary and item rows using Google Gemini."""
-    api_key = (
-        getattr(settings, "GEMINI_API_KEY", "")
-        or getattr(settings, "GOOGLE_API_KEY", "")
-    ).strip()
+    api_key =api_key = settings.GEMINI_KEY
 
     if not api_key:
-        raise ValueError("GEMINI_API_KEY is not configured.")
+        raise ValueError("GEMINI_KEY is not configured.")
 
     file_name = getattr(uploaded_file, "name", "purchase-bill")
     mime_type = (
@@ -97,8 +95,11 @@ Schema:
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
 
-    last_error = "Gemini did not return a response."
-    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
+    last_error = "not responding."
+    
+
+    RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model_name}:generateContent?key={api_key}"
@@ -120,12 +121,23 @@ Schema:
                     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                         raise ValueError("Gemini returned an invalid invoice structure.")
                     return data
-                last_error = f"Gemini returned HTTP {response.status_code}."
-                if response.status_code not in (429, 503) or attempt:
-                    break
-                time.sleep(1)
-            except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError, ValueError) as exc:
+                
+                if response.status_code in RETRYABLE_STATUS_CODES:
+                    if attempt < 3:
+                        delay = min(2 ** attempt, 8) + random.uniform(0, 0.5)
+                        time.sleep(delay)
+                        continue
+
+                error_data = response.json()
+                last_error = error_data.get("error", {}).get(
+                    "message", response.text[:500]
+                )
+                break
+
+            except requests.RequestException as exc:
                 last_error = str(exc)
-                if attempt:
+                if attempt < 3:
+                    time.sleep(min(2 ** attempt, 8))
+                else:
                     break
     raise RuntimeError(f"Could not read this bill with Gemini: {last_error}")
