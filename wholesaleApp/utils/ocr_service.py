@@ -1,18 +1,11 @@
 import base64
 import json
 import mimetypes
-import os
-from pathlib import Path
 import re
 import time
-import random
 
 import requests
-from dotenv import load_dotenv
 from django.conf import settings
-
-
-load_dotenv()
 
 ALLOWED_MIME_TYPES = {
     "image/jpeg", "image/png", "image/webp", "application/pdf",
@@ -23,7 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 def extract_purchase_bill_data(uploaded_file):
     """Extract supplier, invoice, tax summary and item rows using Google Gemini."""
-    api_key =api_key = settings.GEMINI_KEY
+    api_key = (getattr(settings, 'GEMINI_KEY', '') or getattr(settings, 'GEMINI_API_KEY', '')).strip()
 
     if not api_key:
         raise ValueError("GEMINI_KEY is not configured.")
@@ -92,52 +85,73 @@ Schema:
                 }},
             ],
         }],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 4096},
     }
 
-    last_error = "not responding."
-    
+    last_error = "Gemini did not return a response."
+    # Flash-Lite is the low-latency first choice for invoice extraction.
+    # Use the larger Flash model only when the requested model is unavailable.
+    model_names = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    started_at = time.perf_counter()
 
-    RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
-    for model_name in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_name}:generateContent?key={api_key}"
-        )
-        for attempt in range(2):
-            try:
-                response = requests.post(
-                    url, headers={"Content-Type": "application/json"},
-                    json=payload, timeout=60,
-                )
-                if response.status_code == 200:
-                    parts = response.json()["candidates"][0]["content"]["parts"]
-                    raw_text = next((p.get("text", "") for p in parts if p.get("text")), "")
-                    cleaned = raw_text.strip()
-                    fenced = re.search(r"\`\`\`(?:json)?\s*(.*?)\s*\`\`\`", cleaned, re.S)
-                    if fenced:
-                        cleaned = fenced.group(1)
-                    data = json.loads(cleaned)
-                    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                        raise ValueError("Gemini returned an invalid invoice structure.")
-                    return data
-                
-                if response.status_code in RETRYABLE_STATUS_CODES:
-                    if attempt < 3:
-                        delay = min(2 ** attempt, 8) + random.uniform(0, 0.5)
-                        time.sleep(delay)
+    with requests.Session() as session:
+        for model_index, model_name in enumerate(model_names):
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_name}:generateContent"
+            )
+            # Retry transient capacity/network errors once; do not wait through
+            # repeated retries or run both models for an overload response.
+            for attempt in range(2):
+                try:
+                    response = session.post(
+                        url,
+                        headers={
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": api_key,
+                        },
+                        json=payload,
+                        timeout=(10, 60),
+                    )
+
+                    if response.status_code == 200:
+                        parts = response.json()["candidates"][0]["content"]["parts"]
+                        raw_text = next((p.get("text", "") for p in parts if p.get("text")), "")
+                        cleaned = raw_text.strip()
+                        fenced = re.search(r"```(?:json)?\\s*(.*?)\\s*```", cleaned, re.S)
+                        if fenced:
+                            cleaned = fenced.group(1)
+                        data = json.loads(cleaned)
+                        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                            raise ValueError("Gemini returned an invalid invoice structure.")
+                        elapsed = time.perf_counter() - started_at
+                        settings.LOGGER.info if hasattr(settings, "LOGGER") else None
+                        return data
+
+                    try:
+                        error_data = response.json()
+                        error_message = error_data.get("error", {}).get(
+                            "message", response.text[:400]
+                        )
+                    except ValueError:
+                        error_message = response.text[:400]
+                    last_error = f"{model_name} returned HTTP {response.status_code}: {error_message}"
+
+                    # A model-not-found response can fall through to the
+                    # larger Flash model. Capacity/rate-limit errors should
+                    # not trigger a second model request.
+                    if response.status_code == 404 and model_index == 0:
+                        break
+                    if response.status_code in (408, 429, 500, 502, 503, 504) and attempt == 0:
+                        time.sleep(1)
                         continue
+                    raise RuntimeError(last_error)
 
-                error_data = response.json()
-                last_error = error_data.get("error", {}).get(
-                    "message", response.text[:500]
-                )
-                break
+                except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
+                    last_error = str(exc)
+                    if attempt == 0:
+                        time.sleep(1)
+                        continue
+                    raise RuntimeError(f"Could not read this bill with Gemini: {last_error}") from exc
 
-            except requests.RequestException as exc:
-                last_error = str(exc)
-                if attempt < 3:
-                    time.sleep(min(2 ** attempt, 8))
-                else:
-                    break
     raise RuntimeError(f"Could not read this bill with Gemini: {last_error}")
