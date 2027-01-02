@@ -9,3 +9,4 @@ psycopg2-binary==2.9.9
 whitenoise==6.9.0
 redis==8.1.0
 requests
+django-storages[s3]==1.14.6
