@@ -273,7 +273,7 @@
             const previous = row.previousElementSibling;
             const next = row.nextElementSibling;
             row.remove(); recalculate();
-            focusField(previous?.querySelector('.po-rate') || next?.querySelector('.po-product') || document.getElementById('addRowBtn'));
+            focusField(previous?.querySelector('.po-rate') || next?.querySelector('.po-product-search') || document.getElementById('addRowBtn'));
         });
 
         productCell.appendChild(picker);
@@ -294,7 +294,7 @@
                 event.preventDefault();
                 if (!validateRow(row)) return;
                 const next = row.nextElementSibling;
-                if (next) focusField(next.querySelector('.po-product'));
+                if (next) focusField(next.querySelector('.po-product-search'));
                 else {
                     addRow({}, true);
                 }
@@ -302,7 +302,7 @@
         });
 
         recalculate();
-        if (focusNew) requestAnimationFrame(() => focusField(select));
+        if (focusNew) requestAnimationFrame(() => focusField(search));
         return row;
     }
 
@@ -321,7 +321,7 @@
     }
 
     function validateRow(row) {
-        const product = row.querySelector('.po-product');
+        const product = row.querySelector('.po-product-id');
         const qty = row.querySelector('.po-qty');
         const rate = row.querySelector('.po-rate');
         if (!product.value) { row.querySelector('.po-product-search').focus(); row.querySelector('.po-product-search').reportValidity(); return false; }
@@ -378,7 +378,7 @@
             return;
         }
         if (target.id === 'poDate') {
-            event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poSupplier') : body.querySelector('.po-product')); return;
+            event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poSupplier') : body.querySelector('.po-product-search')); return;
         }
         if (target.matches('.po-product-search')) {
             if (event.shiftKey) {
