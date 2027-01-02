@@ -1709,6 +1709,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     // Duplicate Invoice Validation Logic
     let isDuplicateInvoice = false;
     let invoiceCheckTimer = null;
+    let invoiceCheckSequence = 0;
 
     function checkDuplicateInvoiceNumber() {
         const invInput = document.getElementById("invoiceNumber");
@@ -1726,11 +1727,17 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             return;
         }
 
+        const requestSequence = ++invoiceCheckSequence;
         fetch(`/api/purchase/check-invoice-number/?invoice_number=${encodeURIComponent(val)}`)
             .then(res => res.json())
             .then(data => {
+                // Ignore stale responses if the user has already changed the invoice number.
+                if (requestSequence !== invoiceCheckSequence ||
+                    val !== (invInput.value || '').trim()) return;
+
                 if (data.exists) {
                     isDuplicateInvoice = true;
+                    showToast(`Duplicate invoice number: ${data.invoice_number} is already saved.`, "danger");
                     invInput.classList.add("is-invalid", "border-danger");
                     invInput.classList.remove("is-valid");
                     alertBox.className = "mt-1 small p-2 rounded-3 bg-danger-subtle text-danger border border-danger fw-semibold animate__animated animate__shakeX";
