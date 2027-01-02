@@ -22,7 +22,8 @@ from wholesaleApp.views.purchase_views import (
     scan_purchase_bill,
     check_purchase_invoice_number,
     batch_update_list,
-    api_batch_update
+    api_batch_update,
+    api_supplier_purchase_orders
 )
 
 urlpatterns = [
@@ -56,6 +57,7 @@ urlpatterns = [
 
     # API endpoints
     path('api/purchase-order/last-purchase-rate/', po_last_purchase_rate, name='po_last_purchase_rate'),
+    path('api/purchase-order/supplier-orders/', api_supplier_purchase_orders, name='api_supplier_purchase_orders'),
     path('api/product/<int:pk>/details/', get_product_details, name='api_product_details'),
     path('api/purchase/scan-bill/', scan_purchase_bill, name='scan_purchase_bill'),
     path('api/purchase/check-invoice-number/', check_purchase_invoice_number, name='check_purchase_invoice_number'),
