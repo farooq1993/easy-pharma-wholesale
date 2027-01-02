@@ -819,6 +819,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         {% for item in entry.items.all %}
         {
             productId: "{{ item.product.id }}",
+            poItemId: "{{ item.purchase_order_item_id|default:'' }}",
             productName: "{{ item.product.name }} ({{ item.product.pack_size }})",
             batch: "{{ item.batch_number }}",
             expiryMask: "{{ item.expiry_date|date:'m/y' }}",
@@ -867,6 +868,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     })).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base', numeric: true }));
 
     let itemRowCounter = 0;
+    let editingPoItemId = "";
 
     function addExistingItemToTable(item) {
         const rowId = itemRowCounter++;
@@ -927,6 +929,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
+                    <input type="hidden" name="po_item_id[]" value="${item.poItemId || ''}">
                     
                     <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item">
                         <i class="bi bi-pencil-fill"></i>
@@ -1266,6 +1269,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
+                    <input type="hidden" name="po_item_id[]" value="${editingPoItemId || ''}">
                     
                     <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item">
                         <i class="bi bi-pencil-fill"></i>
@@ -1300,6 +1304,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         document.getElementById("prodLiveBadgeBar").classList.add("d-none");
 
         recalculateOrderSummary();
+        editingPoItemId = "";
         document.getElementById("entryProdSearch").focus();
     }
 
@@ -1308,6 +1313,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         if (!row) return;
 
         const prodId = row.querySelector("input[name='product[]']").value;
+        editingPoItemId = row.querySelector("input[name='po_item_id[]']")?.value || '';
         const prodName = row.children[0].innerText.trim();
         const batch = row.querySelector("input[name='batch_number[]']").value;
         const expiryMask = row.children[2].innerText.trim();
