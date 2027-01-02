@@ -49,14 +49,18 @@ GST amount, net rate and line amount must belong to the same printed row.
 IMPORTANT RATE EXTRACTION:
 - Read the actual numeric value printed in columns labelled "Pur Rate",
   "Purchase Rate", "Purchase Price" or "Rate" into purchase_rate.
-- If the invoice has a PTR column, copy that exact value into ptr. If it has
-  a PTS column, copy that exact value into pts. Do not swap PTR and PTS.
-- If a separate Net Rate is printed, copy it into net_rate; do not replace
-  purchase_rate with MRP or invent a rate.
-- Never leave purchase_rate null when a clearly visible Pur Rate/Purchase
-  Rate/Purchase Price/Rate value exists in that row.
-- Do not calculate purchase_rate from MRP, discount, PTR or PTS. Extract the
-  printed values independently and preserve decimals exactly.
+- If the invoice has a PTR column, copy that exact value into ptr.
+- If the invoice has a PTS column, copy that exact value into pts AND use
+  that same PTS value as purchase_rate for this wholesale purchase entry.
+- PTS has priority over PTR when setting purchase_rate. Never map PTR into
+  purchase_rate when a PTS value is present.
+- If there is no PTS column, use an explicitly labelled Pur Rate / Purchase
+  Rate / Purchase Price column as purchase_rate. If neither exists, use a
+  generic Rate column only when its meaning is clearly the buyer's purchase
+  rate. Keep PTR separately in ptr.
+- If a separate Net Rate is printed, copy it into net_rate separately.
+- Never use MRP as purchase_rate and never calculate purchase_rate from MRP.
+- Extract all printed numeric values independently and preserve decimals exactly.
 Extract:
 supplier_name, supplier_address, supplier_gstin, supplier_phone,
 party_name (buyer/customer), party_address, party_gstin,
