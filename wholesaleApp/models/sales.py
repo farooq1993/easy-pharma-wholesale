@@ -60,6 +60,10 @@ class SalesInvoiceItem(TenantModel):
     sale_rate = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Selling Rate (₹)")
     discount_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0.00, verbose_name="Discount (%)")
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Item Total (₹)")
+    gst_rate_snapshot = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        verbose_name="GST Rate at Sale (%)",
+    )
     is_retail = models.BooleanField(default=False, verbose_name="Is Retail Line")
 
     def __str__(self):
@@ -68,14 +72,52 @@ class SalesInvoiceItem(TenantModel):
 
 # ==================== SALES RETURN ====================
 class SalesReturn(TenantModel):
-    return_number = models.CharField(max_length=100, verbose_name="Return Number")
+    NOTE_TYPE_CHOICES = (
+        ('GST', 'GST Credit Note (Section 34)'),
+        ('COMMERCIAL', 'Commercial / Financial Credit Note (No GST adjustment)'),
+    )
+    RETURN_REASON_CHOICES = (
+        ('GOODS_RETURN', 'Goods returned'),
+        ('EXPIRED_DRUGS', 'Expired medicines returned'),
+        ('DAMAGED_GOODS', 'Damaged goods returned'),
+        ('OTHER', 'Other return reason'),
+    )
+
+    return_number = models.CharField(max_length=100, verbose_name="Credit Note Number")
     customer = models.ForeignKey(CustomerMaster, on_delete=models.PROTECT, related_name='sales_returns', verbose_name="Customer")
-    return_date = models.DateField(verbose_name="Return Date")
-    gross_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Gross Amount (₹)")
+    original_invoice = models.ForeignKey(
+        'SalesInvoice', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='credit_notes', verbose_name="Original Sales Invoice",
+    )
+    return_date = models.DateField(verbose_name="Credit Note Date")
+    note_type = models.CharField(max_length=15, choices=NOTE_TYPE_CHOICES, default='GST')
+    return_reason = models.CharField(max_length=20, choices=RETURN_REASON_CHOICES, default='GOODS_RETURN')
+    gross_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Taxable / Credit Value (₹)")
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="Original Invoice Discount Allocated (₹)")
     gst_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="GST Amount (₹)")
-    net_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Net Refund (₹)")
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="CGST (₹)")
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="SGST (₹)")
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="IGST (₹)")
+    net_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Credit Note Total (₹)")
+    gstin_snapshot = models.CharField(max_length=15, blank=True, default="")
+    gst_adjustment_allowed = models.BooleanField(default=False, verbose_name="Output GST Adjustment Allowed")
+    gst_adjustment_note = models.CharField(max_length=255, blank=True, default="")
+    recipient_itc_compliance_confirmed = models.BooleanField(
+        default=False,
+        verbose_name="Recipient confirms ITC not availed / reversed",
+    )
+    tax_incidence_not_passed = models.BooleanField(
+        default=False,
+        verbose_name="Recipient confirms tax incidence not passed on",
+    )
+    annual_return_status_confirmed = models.BooleanField(
+        default=False,
+        verbose_name="Annual return status confirmed",
+    )
+    annual_return_filed_date = models.DateField(null=True, blank=True)
+    gst_adjustment_eligible_until = models.DateField(null=True, blank=True)
     remarks = models.TextField(blank=True, null=True, verbose_name="Remarks")
-    
+
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     is_adjusted = models.BooleanField(default=False, verbose_name="Is Credit Note Adjusted")
@@ -91,11 +133,32 @@ class SalesReturn(TenantModel):
 
 
 class SalesReturnItem(TenantModel):
+    STOCK_DISPOSITION_CHOICES = (
+        ('SALEABLE', 'Saleable (QC approved)'),
+        ('QUARANTINE', 'Quarantine / inspection required'),
+        ('DAMAGED', 'Damaged / non-saleable'),
+        ('EXPIRED', 'Expired / non-saleable'),
+    )
+
     sales_return = models.ForeignKey(SalesReturn, on_delete=models.CASCADE, related_name='items')
+    sales_invoice_item = models.ForeignKey(
+        'SalesInvoiceItem', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='credit_note_items',
+    )
     product = models.ForeignKey(ProductMaster, on_delete=models.PROTECT, verbose_name="Product")
     batch = models.ForeignKey(ProductBatch, on_delete=models.PROTECT, verbose_name="Batch")
     sale_rate = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Selling Rate (₹)")
     quantity = models.DecimalField(max_digits=12, decimal_places=4, verbose_name="Returned Qty")
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gst_rate_snapshot = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    stock_disposition = models.CharField(
+        max_length=12, choices=STOCK_DISPOSITION_CHOICES, default='QUARANTINE',
+    )
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Total (₹)")
 
     def __str__(self):
