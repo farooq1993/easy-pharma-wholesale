@@ -396,7 +396,7 @@
         if (target.matches('.po-qty')) {
             event.preventDefault();
             const row = target.closest('tr');
-            if (event.shiftKey) focusField(row.querySelector('.po-product'));
+            if (event.shiftKey) focusField(row.querySelector('.po-product-search'));
             else {
                 const rate = row.querySelector('.po-rate');
                 if (target.value && Number.isInteger(Number(target.value)) && Number(target.value) > 0) focusField(rate);
