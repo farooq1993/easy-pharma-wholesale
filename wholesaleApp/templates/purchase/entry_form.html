@@ -2794,10 +2794,14 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             const freeQty = freeInput && freeInput.value !== "" ? Math.max(0, parseInt(freeInput.value) || 0) : (item.free_quantity || 0);
             const prate = prateInput && prateInput.value !== "" ? Math.max(0, parseFloat(prateInput.value) || 0) : (item.purchase_rate || 0);
             const mrp = mrpInput ? (mrpInput.value === '' ? 0 : parseFloat(mrpInput.value)) : (item.mrp ?? 0);
-            const gst = gstInput ? (gstInput.value === '' ? 0 : parseFloat(gstInput.value)) : (item.gst_rate ?? 0);
+            const gst = gstInput ? (gstInput.value === '' ? null : parseFloat(gstInput.value)) : item.gst_rate;
 
             if (!item.product_id || !productCatalog[item.product_id]) {
                 showToast('Product not matched: ' + prodName + '. Add it to Product Master before loading this row.', 'warning');
+                return;
+            }
+            if (!batchNo || !expiryDate || !qty || prate <= 0 || mrp <= 0 || gst === null || gst === undefined || Number.isNaN(gst)) {
+                showToast('Complete batch, expiry, quantity, purchase rate, MRP and GST for ' + prodName + ' before loading it.', 'warning');
                 return;
             }
             const inserted = insertScannedRowToTable({
