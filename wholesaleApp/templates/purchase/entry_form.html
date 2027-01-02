@@ -1331,7 +1331,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         const rateC = enteredRateC / purchaseFactor;
 
         // Calc line totals (GST reduced by discount)
-        const baseTaxable = qty * enteredPrate;
+        const baseTaxable = qty * prate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
