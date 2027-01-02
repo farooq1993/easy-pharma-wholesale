@@ -750,18 +750,18 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     </div>
                 </div>
 
-                                <!-- Selling price helper: gross margin formula -->
+                                <!-- Selling price helper: MRP-based retailer margin -->
                 <div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-3">
-                    <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-calculator text-primary fs-5"></i><div class="fw-bold text-dark">Selling Rate Calculator</div></div>
-                    <p class="small text-muted mb-2">Formula: Selling Rate = Effective Cost ÷ (1 − Target Margin% ÷ 100).</p>
+                    <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-calculator text-primary fs-5"></i><div class="fw-bold text-dark">MRP-Based Selling Rate Calculator</div></div>
+                    <p class="small text-muted mb-2">Formula: Selling Rate = MRP × (1 − Retailer Margin% ÷ 100). Purchase cost is used separately to show your profit.</p>
                     <div class="row g-2 align-items-end">
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate A Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginA" min="0" max="99.99" step="0.1" value="15"></div>
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate B Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginB" min="0" max="99.99" step="0.1" value="8"></div>
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate C Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginC" min="0" max="99.99" step="0.1" value="10"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate A Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginA" min="0" max="99.99" step="0.1" value="15"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate B Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginB" min="0" max="99.99" step="0.1" value="8"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate C Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginC" min="0" max="99.99" step="0.1" value="10"></div>
                         <div class="col-6 col-md-3"><button type="button" class="btn btn-primary btn-sm w-100" onclick="calculateSuggestedSellingRates()">Calculate Rates</button></div>
                     </div>
-                    <div id="suggestedRateResult" class="small text-primary fw-semibold mt-2" aria-live="polite">Enter target margins and calculate suggested selling rates.</div>
-                    <div class="small text-muted mt-1">You can adjust suggested rates manually. Review MRP and your pricing policy before applying.</div>
+                    <div id="suggestedRateResult" class="small text-primary fw-semibold mt-2" aria-live="polite">Enter retailer margins and calculate selling rates from MRP.</div>
+                    <div class="small text-muted mt-1">Rate A/B/C are calculated from MRP. Your purchase cost and profit are shown separately above.</div>
                 </div>
 
                 <!-- Last Purchase Benchmark Card -->
@@ -1843,31 +1843,36 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     let modalHistoryRates = null;
 
     function calculateSuggestedSellingRates() {
-        const displayedCost = parseFloat(document.getElementById("modalEffectiveCostDisp")?.textContent) || 0;
-        const prodId = document.getElementById("entryProdId")?.value || "";
-        const product = productCatalog[prodId] || {};
-        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "STRIP";
-        const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
-        const stripsPerBox = Math.max(1, parseInt(product.stripsPerBox, 10) || 1);
-        const paidQty = parseFloat(document.getElementById("entryQty")?.value) || 0;
-        const freeQty = parseFloat(document.getElementById("entryFree")?.value) || 0;
-        const purchaseFactor = purchaseUnit === "BOX" ? stripsPerBox : 1;
-        const freeFactor = freeUnit === "BOX" ? stripsPerBox : 1;
-        const baseStockQty = paidQty * purchaseFactor + freeQty * freeFactor;
-        const enteredPurchaseRate = parseFloat(document.getElementById("entryPrate")?.value) || 0;
-        const discountPct = parseFloat(document.getElementById("entryDiscPct")?.value) || 0;
-        const effectiveCost = displayedCost > 0 ? displayedCost :
-            (baseStockQty > 0 ? (paidQty * enteredPurchaseRate * (1 - discountPct / 100)) / baseStockQty : 0);
-        if (effectiveCost <= 0) { showToast("Enter purchase rate, quantity and free quantity first.", "warning"); return; }
-        const getRate = id => { const margin = parseFloat(document.getElementById(id)?.value); if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null; return effectiveCost / (1 - margin / 100); };
-        const a = getRate("targetMarginA"), b = getRate("targetMarginB"), c = getRate("targetMarginC");
-        if ([a,b,c].some(value => value === null)) { showToast("Target margin must be between 0 and 99.9%.", "warning"); return; }
+        const mrp = parseFloat(document.getElementById("modalMrp")?.value) || 0;
+        if (mrp <= 0) {
+            showToast("Enter a valid MRP first. Selling rates are calculated from MRP.", "warning");
+            document.getElementById("modalMrp")?.focus();
+            return;
+        }
+
+        // Rate A/B/C are retailer/distributor selling prices derived from MRP.
+        // Purchase cost is intentionally NOT the selling-rate calculation base.
+        const getRate = id => {
+            const margin = parseFloat(document.getElementById(id)?.value);
+            if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null;
+            return mrp * (1 - margin / 100);
+        };
+        const a = getRate("targetMarginA");
+        const b = getRate("targetMarginB");
+        const c = getRate("targetMarginC");
+        if ([a, b, c].some(value => value === null)) {
+            showToast("Retailer margin must be between 0 and 99.9%.", "warning");
+            return;
+        }
+
         document.getElementById("modalRateA").value = a.toFixed(2);
         document.getElementById("modalRateB").value = b.toFixed(2);
         document.getElementById("modalRateC").value = c.toFixed(2);
-        const mrp = parseFloat(document.getElementById("modalMrp").value) || 0;
-        const warning = mrp > 0 && a > mrp ? " Rate A is above MRP; please review." : "";
-        document.getElementById("suggestedRateResult").textContent = "Suggested: A ₹" + a.toFixed(2) + " | B ₹" + b.toFixed(2) + " | C ₹" + c.toFixed(2) + "." + warning;
+        document.getElementById("suggestedRateResult").textContent =
+            "MRP ₹" + mrp.toFixed(2) +
+            " → Rate A ₹" + a.toFixed(2) +
+            " | Rate B ₹" + b.toFixed(2) +
+            " | Rate C ₹" + c.toFixed(2) + ".";
         calcModalMargins();
     }
     function openBatchPricingModal() {
