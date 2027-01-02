@@ -397,100 +397,25 @@ def po_create(request):
 
 
 @login_required
-@transaction.atomic
 def po_receive(request, pk):
-    """Record partial/full goods receipt; stock changes only on invoice entry."""
-    from wholesaleApp.views.security_helpers import has_feature_access
-    from django.utils import timezone
-    from django.utils.dateparse import parse_date
-    import uuid
+    """Legacy URL: goods receiving is now completed through supplier Purchase Entry."""
+    from django.urls import reverse
 
-    if not has_feature_access(request.user, 'po_view'):
-        messages.error(request, "You do not have permission to receive Purchase Orders.")
+    from wholesaleApp.views.security_helpers import has_feature_access
+    if not has_feature_access(request.user, 'purchase_create'):
+        messages.error(request, "You do not have permission to record Purchase Entries.")
         return redirect('po_list')
 
     po = get_object_or_404(
-        PurchaseOrder.objects.select_for_update().select_related('supplier').prefetch_related('items__product'),
-        pk=pk
+        PurchaseOrder.objects.select_related('supplier'),
+        pk=pk,
+        status__in=['Sent', 'Partially Received'],
     )
-    if po.status in ('Draft', 'Cancelled', 'Completed'):
-        messages.error(request, "Only sent or partially received orders can receive goods.")
-        return redirect('po_list')
-
-    items = list(po.items.select_related('product').all())
-    if not items:
-        messages.error(request, "This purchase order has no items.")
-        return redirect('po_list')
-
-    if request.method == 'POST':
-        received_date = parse_date((request.POST.get('received_date') or '').strip())
-        receipt_number = (request.POST.get('receipt_number') or '').strip()
-        receipt_number = receipt_number or f"GRN-{timezone.localdate():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
-        supplier_reference = (request.POST.get('supplier_reference') or '').strip()
-        notes = (request.POST.get('notes') or '').strip()
-
-        if not received_date:
-            messages.error(request, "Enter a valid goods received date.")
-            return redirect('po_receive', pk=po.pk)
-        if received_date > timezone.localdate() or received_date < po.po_date:
-            messages.error(request, "Goods received date cannot be in the future or before the PO date.")
-            return redirect('po_receive', pk=po.pk)
-        if PurchaseOrderReceipt.objects.filter(receipt_number__iexact=receipt_number).exists():
-            messages.error(request, "This goods receipt number already exists.")
-            return redirect('po_receive', pk=po.pk)
-
-        valid_rows, errors = [], []
-        for item in items:
-            raw_qty = (request.POST.get(f'received_{item.pk}') or '0').strip()
-            try:
-                qty = int(raw_qty)
-                if qty < 0:
-                    raise ValueError
-            except (TypeError, ValueError):
-                errors.append(f"{item.product.name}: enter a valid whole number.")
-                continue
-            if qty > item.pending_quantity:
-                errors.append(f"{item.product.name}: only {item.pending_quantity} packs are pending.")
-            elif qty:
-                valid_rows.append((item, qty))
-
-        if errors:
-            for error in errors:
-                messages.error(request, error)
-            return redirect('po_receive', pk=po.pk)
-        if not valid_rows:
-            messages.error(request, "Enter at least one received quantity.")
-            return redirect('po_receive', pk=po.pk)
-
-        receipt = PurchaseOrderReceipt.objects.create(
-            purchase_order=po,
-            receipt_number=receipt_number,
-            received_date=received_date,
-            supplier_reference=supplier_reference,
-            notes=notes,
-            created_by=request.user,
-        )
-        for item, qty in valid_rows:
-            PurchaseOrderReceiptItem.objects.create(
-                receipt=receipt, purchase_order_item=item, received_quantity=qty
-            )
-            item.received_quantity += qty
-            item.save(update_fields=['received_quantity'])
-
-        pending = sum(item.pending_quantity for item in items)
-        po.status = 'Completed' if pending == 0 else 'Partially Received'
-        po.save(update_fields=['status', 'updated_at'])
-        messages.success(request, f"Goods receipt {receipt.receipt_number} saved. {pending} packs remain pending.")
-        return redirect('po_list')
-
-    return render(request, 'purchase/po_receive.html', {
-        'order': po,
-        'items': items,
-        'receipts': po.receipts.prefetch_related('items__purchase_order_item__product'),
-        'receipt_number': f"GRN-{timezone.localdate():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}",
-        'today': timezone.localdate(),
-        'page_title': f'Receive Goods - {po.po_number}',
-    })
+    messages.info(
+        request,
+        f"Create the supplier invoice for {po.po_number}. Add the received batch, expiry, MRP and actual purchase rate before stock is posted."
+    )
+    return redirect(f"{reverse('purchase_entry_create')}?po_id={po.pk}")
 
 
 @login_required
@@ -941,6 +866,12 @@ def purchase_entry_edit(request, pk):
         return redirect('purchase_entry_list')
         
     entry = get_object_or_404(PurchaseEntry, pk=pk)
+    if entry.purchase_order_id or entry.items.filter(purchase_order_item__isnull=False).exists():
+        messages.error(
+            request,
+            "This purchase invoice is linked to a Purchase Order. To avoid changing received quantities or stock incorrectly, delete and recreate it if a correction is required."
+        )
+        return redirect('purchase_entry_list')
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
     if is_date_in_closed_fy(entry.invoice_date):
         messages.error(request, "Action Denied: This purchase entry falls within a closed Financial Year and cannot be modified.")
@@ -1147,6 +1078,34 @@ def purchase_entry_delete(request, pk):
         messages.error(request, message_of(error))
         return redirect('purchase_entry_list')
     
+    # Reverse linked PO quantities before stock and invoice records are removed.
+    if entry.purchase_order_id or entry.items.filter(purchase_order_item__isnull=False).exists():
+        touched_orders = {}
+        for linked_item in entry.items.select_related('purchase_order_item__purchase_order', 'product'):
+            po_item = linked_item.purchase_order_item
+            if not po_item:
+                continue
+            unit_factor = (
+                max(1, int(linked_item.strips_per_box_snapshot or 1))
+                if linked_item.purchase_unit == 'BOX' else 1
+            )
+            billed_units = int(linked_item.quantity or 0) * unit_factor
+            po_item.received_quantity = max(0, int(po_item.received_quantity or 0) - billed_units)
+            po_item.save(update_fields=['received_quantity'])
+            if po_item.purchase_order_id:
+                touched_orders[po_item.purchase_order_id] = po_item.purchase_order
+
+        for linked_order in touched_orders.values():
+            ordered_total = sum(int(line.quantity or 0) for line in linked_order.items.all())
+            received_total = sum(int(line.received_quantity or 0) for line in linked_order.items.all())
+            if received_total <= 0:
+                linked_order.status = 'Sent'
+            elif received_total >= ordered_total:
+                linked_order.status = 'Completed'
+            else:
+                linked_order.status = 'Partially Received'
+            linked_order.save(update_fields=['status', 'updated_at'])
+
     # 1. Revert stock additions
     for item in entry.items.all():
         try:
