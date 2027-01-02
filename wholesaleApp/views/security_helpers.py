@@ -162,7 +162,15 @@ def seed_default_tenant():
 def seed_default_permissions():
     """Seed the database with default Modules, Features, and Role Presets."""
     from django.core.cache import cache
-    if cache.get('permissions_seeded_v1') and AppFeature.objects.filter(is_active=True).exists():
+    # Redis is an optional performance layer, never a dependency for serving
+    # the dashboard. If Redis is unavailable, continue with the DB-backed
+    # idempotent seed logic instead of returning HTTP 500.
+    try:
+        permissions_seeded = cache.get('permissions_seeded_v1')
+    except Exception:
+        permissions_seeded = False
+
+    if permissions_seeded and AppFeature.objects.filter(is_active=True).exists():
         return
 
     default_tenant = seed_default_tenant()
@@ -270,7 +278,11 @@ def seed_default_permissions():
     for user in User.objects.all():
         apply_role_default_permissions(user)
 
-    cache.set('permissions_seeded_v1', True, timeout=86400)
+    try:
+        cache.set('permissions_seeded_v1', True, timeout=86400)
+    except Exception:
+        # Redis outage must not break login/dashboard after DB seeding succeeds.
+        pass
 
 
 def user_perms_context_processor(request):
