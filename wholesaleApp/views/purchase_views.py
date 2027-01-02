@@ -113,6 +113,10 @@ def po_last_purchase_rate(request):
 @login_required
 def api_supplier_purchase_orders(request):
     """List open purchase orders and their outstanding lines for a supplier."""
+    from wholesaleApp.views.security_helpers import has_feature_access
+    if not has_feature_access(request.user, 'purchase_create'):
+        return JsonResponse({'status': 'error', 'message': 'You do not have permission to create purchase entries.'}, status=403)
+
     supplier_id = (request.GET.get('supplier_id') or '').strip()
     if not supplier_id.isdigit():
         return JsonResponse({'status': 'error', 'message': 'Select a valid supplier.'}, status=400)
@@ -187,6 +191,7 @@ def po_list(request):
         total=Count('id'),
         draft=Count('id', filter=Q(status='Draft')),
         sent=Count('id', filter=Q(status='Sent')),
+        partially_received=Count('id', filter=Q(status='Partially Received')),
         completed=Count('id', filter=Q(status='Completed')),
         cancelled=Count('id', filter=Q(status='Cancelled')),
         value=Sum('net_amount', filter=~Q(status='Cancelled')),
@@ -199,7 +204,7 @@ def po_list(request):
             Q(supplier__name__icontains=search) |
             Q(items__product__name__icontains=search)
         ).distinct()
-    if status_filter in {'Draft', 'Sent', 'Completed', 'Cancelled'}:
+    if status_filter in {'Draft', 'Sent', 'Partially Received', 'Completed', 'Cancelled'}:
         orders = orders.filter(status=status_filter)
     if supplier_filter.isdigit():
         orders = orders.filter(supplier_id=int(supplier_filter))
