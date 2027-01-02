@@ -176,6 +176,50 @@ class PurchaseModuleTests(TenantAwareTestCase):
         self.assertEqual(float(self.supplier.opening_balance), 1008.00)
 
 
+    def test_purchase_box_and_free_strip_convert_stock_and_delete_reverts_it(self):
+        self.product.strips_per_box = 10
+        self.product.save(update_fields=["strips_per_box"])
+
+        response = self.client.post(reverse('purchase_entry_create'), {
+            'supplier': self.supplier.id,
+            'invoice_number': 'BILL-BOX-FREE-01',
+            'invoice_date': '2026-07-13',
+            'gross_amount': '1000.00',
+            'discount_amount': '0.00',
+            'gst_amount': '120.00',
+            'net_amount': '1120.00',
+            'product[]': [self.product.id],
+            'batch_number[]': ['BOXFREE1'],
+            'expiry_date[]': ['2028-12-31'],
+            'mrp[]': ['120.00'],
+            # Frontend sends the normalized per-strip rate exactly once.
+            'purchase_rate[]': ['10.00'],
+            'sale_rate[]': ['110.00'],
+            'wholesale_rate[]': ['9.00'],
+            'rate_c[]': ['8.00'],
+            'quantity[]': [10],
+            'purchase_unit[]': ['BOX'],
+            'free_quantity[]': [2],
+            'free_unit[]': ['STRIP'],
+            'discount_percentage[]': [0],
+            'total_amount[]': [1120.00],
+        })
+
+        self.assertRedirects(response, reverse('purchase_entry_list'))
+        item = PurchaseEntryItem.objects.get(purchase_entry__invoice_number='BILL-BOX-FREE-01')
+        batch = ProductBatch.objects.get(product=self.product, batch_number='BOXFREE1')
+        self.assertEqual(item.stock_quantity, 102)
+        self.assertEqual(item.free_unit, 'STRIP')
+        self.assertEqual(batch.quantity, 102)
+        self.assertEqual(item.purchase_rate, 10)
+        self.assertEqual(item.mrp, 120)
+
+        delete_response = self.client.post(reverse('purchase_entry_delete', args=[item.purchase_entry_id]))
+        self.assertRedirects(delete_response, reverse('purchase_entry_list'))
+        batch.refresh_from_db()
+        self.assertEqual(batch.quantity, 0)
+
+
 class AreaMasterTests(TenantAwareTestCase):
     def setUp(self):
         super().setUp()
