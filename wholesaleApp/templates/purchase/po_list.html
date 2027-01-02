@@ -37,6 +37,8 @@
 <td class="text-end fw-semibold">₹{{ order.net_amount|floatformat:2 }}</td>
 <td>{{ order.created_by.username|default:"-" }}</td>
 <td><div class="d-flex justify-content-end flex-wrap gap-1">
+{% if order.status == 'Draft' %}<form method="post" action="{% url 'po_mark_sent' order.id %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" title="Mark as sent"><i class="bi bi-send"></i> Send</button></form>{% endif %}
+{% if order.status == 'Sent' or order.status == 'Partially Received' %}<a href="{% url 'po_receive' order.id %}" class="btn btn-sm btn-outline-warning" title="Record received goods"><i class="bi bi-box-arrow-in-down"></i> Receive</a>{% endif %}
 {% if order.supplier.email %}<a href="{% url 'po_email_send' order.id %}" class="btn btn-sm btn-outline-primary" title="Email PO"><i class="bi bi-envelope"></i></a>{% endif %}
 {% if order.whatsapp_url %}<a href="{{ order.whatsapp_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="WhatsApp PO"><i class="bi bi-whatsapp"></i></a>{% endif %}
 </div></td>
