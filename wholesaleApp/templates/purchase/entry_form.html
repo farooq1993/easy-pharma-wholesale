@@ -1401,11 +1401,14 @@
         document.getElementById("entryFree").value = freeQty;
         document.getElementById("entryPurchaseUnit").value = row.querySelector("input[name='purchase_unit[]']")?.value || "STRIP";
         document.getElementById("entryFreeUnit").value = freeUnit;
-        document.getElementById("entryPrate").value = prate;
+        const savedPurchaseUnit = row.querySelector("input[name='purchase_unit[]']")?.value || "STRIP";
+        const savedPurchaseFactor = savedPurchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId]?.stripsPerBox, 10) || 1) : 1;
+        document.getElementById("entryPurchaseUnit").value = savedPurchaseUnit;
+        document.getElementById("entryPrate").value = (parseFloat(prate) * savedPurchaseFactor).toFixed(2);
         document.getElementById("entryDiscPct").value = discPct;
-        document.getElementById("entryWrate").value = wrate;
+        document.getElementById("entryWrate").value = (parseFloat(wrate) * savedPurchaseFactor).toFixed(2);
         document.getElementById("entrySrate").value = srate;
-        document.getElementById("entryRateC").value = rateC;
+        document.getElementById("entryRateC").value = (parseFloat(rateC) * savedPurchaseFactor).toFixed(2);
         document.getElementById("entryMrp").value = mrp;
 
         if (productCatalog[prodId]) {
