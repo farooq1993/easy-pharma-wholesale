@@ -1,8 +1,16 @@
 from django.db import models
 from django.contrib.auth.models import User
+from uuid import uuid4
 from wholesaleApp.models.products import ProductMaster
 from wholesaleApp.models.supplier import SupplierMaster
 from wholesaleApp.models.tenant import TenantModel
+
+def purchase_bill_upload_path(instance, filename):
+    """Store supplier bill attachments under a tenant-scoped, non-guessable name."""
+    extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'bin'
+    tenant_id = getattr(instance, 'tenant_id', None) or 'unassigned'
+    return f"purchase_bills/tenant_{tenant_id}/{uuid4().hex}.{extension}"
+
 
 # ==================== PRODUCT BATCH INVENTORY ====================
 class ProductBatch(TenantModel):
@@ -78,6 +86,7 @@ class PurchaseEntry(TenantModel):
     supplier = models.ForeignKey(SupplierMaster, on_delete=models.PROTECT, related_name='purchase_entries', verbose_name="Supplier")
     entry_date = models.DateField(auto_now_add=True, verbose_name="Date Recorded")
     invoice_date = models.DateField(verbose_name="Invoice Date")
+    bill_attachment = models.FileField(upload_to=purchase_bill_upload_path, blank=True, null=True, verbose_name="Supplier Bill Photo / PDF")
     payment_type = models.CharField(max_length=10, choices=(('Cash', 'Cash'), ('Credit', 'Credit')), default='Credit', verbose_name="Payment Type")
     
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Gross Amount (₹)")
