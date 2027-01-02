@@ -8,7 +8,7 @@ import time
 
 import requests
 from dotenv import load_dotenv
-
+from django.conf import settings
 
 
 load_dotenv()
@@ -16,20 +16,19 @@ load_dotenv()
 ALLOWED_MIME_TYPES = {
     "image/jpeg", "image/png", "image/webp", "application/pdf",
 }
+# Project root: D:\easy-pharma-wholesale
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-ENV_FILE = BASE_DIR / ".env"
-
-load_dotenv(dotenv_path=ENV_FILE)
-
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 def extract_purchase_bill_data(uploaded_file):
     """Extract supplier, invoice, tax summary and item rows using Google Gemini."""
-    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY") or "").strip()
-    print("======",api_key)
+    api_key = (
+        getattr(settings, "GEMINI_API_KEY", "")
+        or getattr(settings, "GOOGLE_API_KEY", "")
+    ).strip()
+
     if not api_key:
-        raise ValueError("KEY is not configured.")
+        raise ValueError("GEMINI_API_KEY is not configured.")
 
     file_name = getattr(uploaded_file, "name", "purchase-bill")
     mime_type = (

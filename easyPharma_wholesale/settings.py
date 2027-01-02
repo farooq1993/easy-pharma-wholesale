@@ -301,3 +301,22 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+if not os.environ.get("VERCEL"):
+    env_path = BASE_DIR / ".env"
+    print("ENV FILE EXISTS:", env_path.exists())
+    load_dotenv(dotenv_path=env_path, override=True)
+
+GEMINI_API_KEY = (
+    os.environ.get("GEMINI_API_KEY")
+    or os.environ.get("GEMINI_KEY")
+    or ""
+).strip()
+
+print("GEMINI API KEY CONFIGURED:", bool(GEMINI_API_KEY))
