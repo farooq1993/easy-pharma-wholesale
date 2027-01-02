@@ -108,6 +108,10 @@ def po_last_purchase_rate(request):
 @login_required
 def api_supplier_purchase_orders(request):
     """List open purchase orders and their outstanding lines for a supplier."""
+    from wholesaleApp.views.security_helpers import has_feature_access
+    if not has_feature_access(request.user, 'purchase_create'):
+        return JsonResponse({'status': 'error', 'message': 'You do not have permission to create purchase entries.'}, status=403)
+
     supplier_id = (request.GET.get('supplier_id') or '').strip()
     if not supplier_id.isdigit():
         return JsonResponse({'status': 'error', 'message': 'Select a valid supplier.'}, status=400)
@@ -182,6 +186,7 @@ def po_list(request):
         total=Count('id'),
         draft=Count('id', filter=Q(status='Draft')),
         sent=Count('id', filter=Q(status='Sent')),
+        partially_received=Count('id', filter=Q(status='Partially Received')),
         completed=Count('id', filter=Q(status='Completed')),
         cancelled=Count('id', filter=Q(status='Cancelled')),
         value=Sum('net_amount', filter=~Q(status='Cancelled')),
@@ -194,7 +199,7 @@ def po_list(request):
             Q(supplier__name__icontains=search) |
             Q(items__product__name__icontains=search)
         ).distinct()
-    if status_filter in {'Draft', 'Sent', 'Completed', 'Cancelled'}:
+    if status_filter in {'Draft', 'Sent', 'Partially Received', 'Completed', 'Cancelled'}:
         orders = orders.filter(status=status_filter)
     if supplier_filter.isdigit():
         orders = orders.filter(supplier_id=int(supplier_filter))
@@ -635,6 +640,11 @@ def purchase_entry_create(request):
             messages.error(request, upload_error)
             return redirect('purchase_entry_create')
 
+        # Read invoice rows before validating any optional PO references.
+        product_ids = request.POST.getlist('product[]')
+        batches = request.POST.getlist('batch_number[]')
+        expiries = request.POST.getlist('expiry_date[]')
+
         # Optional source PO: a supplier invoice may fulfil a sent/partially
         # received PO. Validate every linked line and prevent receiving more
         # billed stock units than remain on that exact PO line.
@@ -711,9 +721,6 @@ def purchase_entry_create(request):
         # PurchaseEntryItem.expiry_date is a required DateField; an empty
         # browser input otherwise reaches the database as "" and raises 500.
         from django.utils.dateparse import parse_date
-        product_ids = request.POST.getlist('product[]')
-        batches = request.POST.getlist('batch_number[]')
-        expiries = request.POST.getlist('expiry_date[]')
 
         for row_index, prod_id in enumerate(product_ids):
             raw_expiry = expiries[row_index].strip() if row_index < len(expiries) else ''
