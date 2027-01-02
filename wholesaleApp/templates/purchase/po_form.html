@@ -127,9 +127,6 @@
         row.append(productCell, qtyCell, rateCell, totalCell, actionCell);
         body.appendChild(row);
 
-        select.addEventListener('change', () => {
-            if (select.value) focusField(qty);
-        });
         [qty, rate].forEach(input => input.addEventListener('input', recalculate));
         rate.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
@@ -212,18 +209,27 @@
             event.preventDefault(); focusField(event.shiftKey ? target : document.getElementById('poSupplier')); return;
         }
         if (target.id === 'poSupplier') {
-            event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poNumber') : document.getElementById('poDate')); return;
+            if (event.shiftKey) {
+                event.preventDefault();
+                focusField(document.getElementById('poNumber'));
+            } else {
+                // Let the native select commit its highlighted supplier first.
+                setTimeout(() => {
+                    if (document.activeElement === target && target.value) focusField(document.getElementById('poDate'));
+                }, 0);
+            }
+            return;
         }
         if (target.id === 'poDate') {
             event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poSupplier') : body.querySelector('.po-product')); return;
         }
         if (target.matches('.po-product')) {
-            // Let the native select commit its highlighted option; change moves focus to quantity.
             if (event.shiftKey) {
                 event.preventDefault();
                 const previous = target.closest('tr').previousElementSibling;
                 focusField(previous ? previous.querySelector('.po-rate') : document.getElementById('poDate'));
             } else {
+                // Do not prevent Enter here: native select needs it to commit the option.
                 setTimeout(() => {
                     if (document.activeElement === target && target.value) focusField(target.closest('tr').querySelector('.po-qty'));
                 }, 0);
