@@ -2391,6 +2391,13 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         .then(data => {
             if (data.status === "success") {
                 const prodId = String(data.id);
+                if (activeMissingScannedIndex !== null && scannedItemRows[activeMissingScannedIndex]) {
+                    const scanned = scannedItemRows[activeMissingScannedIndex];
+                    scanned.product_id = data.id;
+                    scanned.is_missing_master = false;
+                    scanned.product_name = data.name;
+                    scanned.pack_size = data.pack_size || scanned.pack_size;
+                }
                 productCatalog[prodId] = {
                     name: data.name,
                     pack: data.pack_size,
@@ -2420,6 +2427,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     if (bsModal) bsModal.hide();
                 }
                 showToast(`Product "${data.name}" ${editId ? 'updated' : 'added'} successfully!`, "success");
+                if (activeMissingScannedIndex !== null) {
+                    activeMissingScannedIndex = null;
+                    renderMissingScannedProducts();
+                    renderScannedPreviewTable();
+                    return;
+                }
                 document.getElementById("entryBatch").focus();
             } else {
                 showToast(data.message || "Error saving product.", "danger");
@@ -2541,16 +2554,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                 if (dueEl) dueEl.value = data.due_date || '';
                 if (payModeEl) payModeEl.value = data.payment_mode || '';
 
-                // Show Missing Master Alert if any items were not matched
-                const missingAlert = document.getElementById('previewMissingAlert');
-                const missingCountSpan = document.getElementById('previewMissingCount');
-                if (data.missing_count && data.missing_count > 0) {
-                    if (missingCountSpan) missingCountSpan.textContent = data.missing_count;
-                    if (missingAlert) missingAlert.classList.remove('d-none');
-                } else if (missingAlert) {
-                    missingAlert.classList.add('d-none');
-                }
-
+                renderMissingScannedProducts();
                 renderScannedPreviewTable();
                 setScanStep(2);
                 showToast(`Bill scanned! Found ${scannedItemRows.length} items. Review and confirm below.`, "success");
