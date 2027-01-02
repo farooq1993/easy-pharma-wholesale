@@ -313,7 +313,8 @@ def purchase_entry_create(request):
             stock_qty = Decimal(qty + free_qty) * Decimal(factor)
             # Rates are stored per strip; bill total remains based on entered unit rate.
             pr_per_strip = pr_val / Decimal(factor)
-            sr_per_strip = sr_val / Decimal(factor)
+            # Sale Rate is already entered in its selling unit; do not tie it to purchase BOX conversion.
+            sr_per_strip = sr_val
             wr_per_strip = wr_val / Decimal(factor)
             rc_per_strip = rc_val / Decimal(factor)
 
@@ -498,7 +499,8 @@ def purchase_entry_edit(request, pk):
             stock_qty = Decimal(qty + free_qty) * Decimal(factor)
             # Rates are stored per strip; bill total remains based on entered unit rate.
             pr_per_strip = pr_val / Decimal(factor)
-            sr_per_strip = sr_val / Decimal(factor)
+            # Sale Rate is already entered in its selling unit; do not tie it to purchase BOX conversion.
+            sr_per_strip = sr_val
             wr_per_strip = wr_val / Decimal(factor)
             rc_per_strip = rc_val / Decimal(factor)
 
