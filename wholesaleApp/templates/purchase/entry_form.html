@@ -2618,18 +2618,20 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     function renderScannedPreviewTable() {
         const tbody = document.getElementById('scannedItemsTableBody');
         const itemCountEl = document.getElementById('previewItemCount');
-        if (itemCountEl) itemCountEl.textContent = scannedItemRows.length;
+        const matchedItems = scannedItemRows
+            .map((item, index) => ({ item, index }))
+            .filter(entry => !!entry.item.product_id && !entry.item.is_missing_master);
+        if (itemCountEl) itemCountEl.textContent = matchedItems.length;
         if (!tbody) return;
 
         tbody.innerHTML = '';
-
-        if (scannedItemRows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="11" class="text-muted py-4 text-center">No items in preview list.</td></tr>`;
+        if (matchedItems.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="11" class="text-muted py-4 text-center">No matched products extracted yet. Add missing products from Product Master above.</td></tr>`;
             recalculateScannedTableTotals();
             return;
         }
 
-        scannedItemRows.forEach((item, idx) => {
+        matchedItems.forEach(({ item, index: idx }, displayIndex) => {
             const qty = parseInt(item.quantity) || 0;
             const freeQty = parseInt(item.free_quantity) || 0;
             const prate = parseFloat(item.purchase_rate) || 0;
@@ -2640,7 +2642,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
             tbody.insertAdjacentHTML('beforeend', `
                 <tr id="previewRow-${idx}">
-                    <td class="text-muted font-monospace align-middle">${idx + 1}</td>
+                    <td class="text-muted font-monospace align-middle">${displayIndex + 1}</td>
                     <td class="text-start">
                         <input type="text" class="form-control form-control-sm text-uppercase fw-semibold" id="scannedName-${idx}" value="${item.product_name || ''}">
                     </td>
@@ -2678,7 +2680,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateScannedTableTotals();
     }
 
-    function getScannedRowAmounts(item, idx) {
+function getScannedRowAmounts(item, idx) {
         const read = (id, fallback) => {
             const el = document.getElementById(id);
             return el && el.value !== '' ? Number(el.value) : Number(fallback || 0);
