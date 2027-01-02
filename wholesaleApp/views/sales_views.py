@@ -1205,26 +1205,28 @@ def api_sales_return_invoice_lines(request, invoice_id):
     from wholesaleApp.models.tenant import get_current_tenant
     from wholesaleApp.utils.gst import gst_state_code
     tenant = get_current_tenant()
-    supplier_code = gst_state_code(
-        gstin=getattr(tenant, 'gstin', None),
+    supplier_gstin = invoice.supplier_gstin_snapshot or getattr(tenant, 'gstin', '') or ''
+    customer_gstin = invoice.customer_gstin_snapshot or invoice.customer.gstin or ''
+    supplier_code = invoice.supplier_state_code_snapshot or gst_state_code(
+        gstin=supplier_gstin,
         state_code=getattr(tenant, 'state_code', None),
         state_name=getattr(tenant, 'state', None),
-    )
-    buyer_code = gst_state_code(
-        gstin=invoice.customer.gstin,
+    ) or ''
+    buyer_code = invoice.recipient_state_code_snapshot or gst_state_code(
+        gstin=customer_gstin,
         state_name=invoice.customer.state,
-    )
+    ) or ''
     return JsonResponse({
         'invoice': {
             'id': invoice.id,
             'invoice_number': invoice.invoice_number,
             'invoice_date': invoice.invoice_date.isoformat(),
             'customer_name': invoice.customer.name,
-            'customer_gstin': invoice.customer.gstin or '',
+            'customer_gstin': customer_gstin,
             'customer_state': invoice.customer.state or '',
-            'supplier_gstin': getattr(tenant, 'gstin', '') or '',
-            'supplier_state_code': supplier_code or '',
-            'buyer_state_code': buyer_code or '',
+            'supplier_gstin': supplier_gstin,
+            'supplier_state_code': supplier_code,
+            'buyer_state_code': buyer_code,
             'gross_amount': str(invoice.gross_amount),
             'discount_amount': str(invoice.discount_amount),
             'gst_amount': str(invoice.gst_amount),
@@ -1280,11 +1282,17 @@ def sales_return_create(request):
                 customer=customer,
                 is_retail=False,
             )
+            if invoice.status == 'Cancelled':
+                raise ValidationError("A cancelled sales invoice cannot be returned.")
 
             return_date = parse_date((request.POST.get('return_date') or '').strip())
             if not return_date:
                 raise ValidationError("Enter a valid Credit Note date.")
             from wholesaleApp.models.financial_year import is_date_in_closed_fy
+            if return_date < invoice.invoice_date:
+                raise ValidationError("Credit Note date cannot be earlier than the original invoice date.")
+            if return_date > datetime.date.today():
+                raise ValidationError("Credit Note date cannot be in the future.")
             if is_date_in_closed_fy(return_date):
                 raise ValidationError("The Credit Note date falls in a closed Financial Year.")
 
@@ -1334,23 +1342,32 @@ def sales_return_create(request):
             tenant = get_current_tenant()
             if not tenant:
                 raise ValidationError("Tenant context is missing. Please sign in again.")
-            supplier_code = gst_state_code(
-                gstin=tenant.gstin,
+            original_supplier_gstin = invoice.supplier_gstin_snapshot or tenant.gstin or ''
+            original_customer_gstin = invoice.customer_gstin_snapshot or customer.gstin or ''
+            supplier_code = invoice.supplier_state_code_snapshot or gst_state_code(
+                gstin=original_supplier_gstin,
                 state_code=tenant.state_code,
                 state_name=getattr(tenant, 'state', None),
-            )
-            buyer_code = gst_state_code(gstin=customer.gstin, state_name=customer.state)
-            annual_filed_date = parse_date((request.POST.get('annual_return_filed_date') or '').strip()) if (request.POST.get('annual_return_filed_date') or '').strip() else None
+            ) or ''
+            buyer_code = invoice.recipient_state_code_snapshot or gst_state_code(
+                gstin=original_customer_gstin,
+                state_name=customer.state,
+            ) or ''
+            annual_filed_raw = (request.POST.get('annual_return_filed_date') or '').strip()
+            annual_filed_date = parse_date(annual_filed_raw) if annual_filed_raw else None
             eligible_until = _credit_note_gst_deadline(invoice.invoice_date, annual_filed_date)
+            recipient_itc_confirmed = request.POST.get('recipient_itc_compliance_confirmed') == 'on'
+            tax_incidence_confirmed = request.POST.get('tax_incidence_not_passed') == 'on'
+            annual_status_confirmed = request.POST.get('annual_return_status_confirmed') == 'on'
             gst_allowed = (
                 note_type == 'GST'
-                and bool(customer.gstin)
-                and len((customer.gstin or '').strip()) == 15
+                and bool(original_customer_gstin)
+                and len(original_customer_gstin.strip()) == 15
                 and bool(supplier_code and buyer_code)
                 and return_date <= eligible_until
-                and request.POST.get('recipient_itc_compliance_confirmed') == 'on'
-                and request.POST.get('tax_incidence_not_passed') == 'on'
-                and request.POST.get('annual_return_status_confirmed') == 'on'
+                and recipient_itc_confirmed
+                and tax_incidence_confirmed
+                and annual_status_confirmed
             )
             historical_tax_confirmed = request.POST.get('historical_tax_rate_confirmed') == 'on'
 
@@ -1392,9 +1409,9 @@ def sales_return_create(request):
                 min(Decimal('1'), bill_level_discount_gross / total_item_gross_with_tax)
                 if total_item_gross_with_tax > 0 else Decimal('0')
             )
-            if estimated_tax_used and note_type == 'GST' and not historical_tax_confirmed:
+            if estimated_tax_used and not historical_tax_confirmed:
                 raise ValidationError(
-                    "This invoice predates GST-rate snapshots. Verify the historical GST rate against the original tax invoice and confirm before issuing a GST Credit Note."
+                    "This invoice predates GST-rate snapshots. Verify the GST rate against the original tax invoice and confirm the historical rate before issuing this Credit Note."
                 )
 
             rows = []
@@ -1508,7 +1525,7 @@ def sales_return_create(request):
                 sgst_amount=sum_sgst if note_type == 'GST' else 0,
                 igst_amount=sum_igst if note_type == 'GST' else 0,
                 net_amount=net_amount,
-                gstin_snapshot=customer.gstin or '',
+                gstin_snapshot=original_customer_gstin,
                 tax_snapshot_estimated=estimated_tax_used,
                 historical_tax_rate_confirmed=historical_tax_confirmed,
                 delivery_challan_number=challan,
