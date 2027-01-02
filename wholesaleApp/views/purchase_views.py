@@ -104,6 +104,60 @@ def po_last_purchase_rate(request):
     })
 
 
+
+@login_required
+def api_supplier_purchase_orders(request):
+    """List open purchase orders and their outstanding lines for a supplier."""
+    supplier_id = (request.GET.get('supplier_id') or '').strip()
+    if not supplier_id.isdigit():
+        return JsonResponse({'status': 'error', 'message': 'Select a valid supplier.'}, status=400)
+
+    supplier = get_object_or_404(
+        SupplierMaster.objects.filter(status=True, is_deleted=False),
+        pk=int(supplier_id),
+    )
+    orders = (
+        PurchaseOrder.objects
+        .filter(supplier=supplier, status__in=['Sent', 'Partially Received'])
+        .prefetch_related('items__product')
+        .order_by('-po_date', '-id')
+    )
+
+    results = []
+    for order in orders:
+        lines = []
+        for item in order.items.all():
+            pending = max(0, int(item.quantity or 0) - int(item.received_quantity or 0))
+            if pending <= 0:
+                continue
+            product = item.product
+            lines.append({
+                'po_item_id': item.id,
+                'product_id': product.id,
+                'product_name': product.name,
+                'pack_size': product.pack_size or '',
+                'gst_rate': str(product.gst_rate or 0),
+                'units_per_strip': int(product.units_per_strip or 1),
+                'strips_per_box': int(product.strips_per_box or 1),
+                'ordered_quantity': int(item.quantity),
+                'received_quantity': int(item.received_quantity or 0),
+                'pending_quantity': pending,
+                'expected_rate': str(item.expected_rate),
+            })
+        if lines:
+            results.append({
+                'id': order.id,
+                'po_number': order.po_number,
+                'po_date': order.po_date.isoformat() if order.po_date else '',
+                'status': order.status,
+                'items': lines,
+                'pending_item_count': len(lines),
+                'pending_quantity': sum(line['pending_quantity'] for line in lines),
+            })
+
+    return JsonResponse({'status': 'success', 'supplier': supplier.name, 'purchase_orders': results})
+
+
 # ==================== PURCHASE ORDER VIEWS ====================
 @login_required
 def po_list(request):
