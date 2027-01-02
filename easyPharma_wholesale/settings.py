@@ -138,37 +138,32 @@ else:
         }
     }
 
-# Caching Configuration (Redis with LocMemCache Fallback)
-REDIS_URL = os.environ.get('REDIS_URL', '')
+# Cache configuration.
+# Set REDIS_URL in Vercel (managed Redis/Upstash) to enable shared production cache.
+# Local development uses LocMemCache when REDIS_URL is not configured.
+REDIS_URL = os.environ.get('REDIS_URL', '').strip()
 
 if REDIS_URL:
-    try:
-        import redis
-        r = redis.Redis.from_url(REDIS_URL, socket_connect_timeout=3, socket_timeout=3)
-        r.ping()
-        CACHES = {
-            'default': {
-                'BACKEND': 'django.core.cache.backends.redis.RedisCache',
-                'LOCATION': REDIS_URL,
-                'TIMEOUT': 300,
-            }
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'TIMEOUT': 300,
+            'KEY_PREFIX': 'easypharma_wholesale',
+            'OPTIONS': {
+                'socket_connect_timeout': 2,
+                'socket_timeout': 2,
+                'health_check_interval': 30,
+            },
         }
-    except Exception as e:
-        import logging
-        logging.getLogger('django').warning(f"Redis connection failed: {e}. Falling back to LocMemCache.")
-        CACHES = {
-            'default': {
-                'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-                'LOCATION': 'easypharma-local-cache',
-                'TIMEOUT': 300,
-            }
-        }
+    }
 else:
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
             'LOCATION': 'easypharma-local-cache',
             'TIMEOUT': 300,
+            'KEY_PREFIX': 'easypharma_wholesale',
         }
     }
 
