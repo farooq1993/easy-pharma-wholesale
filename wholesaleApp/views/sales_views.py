@@ -1442,8 +1442,18 @@ def delivery_management(request):
 
         return redirect(request.get_full_path())
 
+    # KPI counts follow the active area/staff/status filters.
+    total_orders_count = orders.count()
+    pending_orders_count = orders.filter(status='Pending').count()
+    completed_orders_count = orders.filter(status='Delivered').count()
+    cancelled_orders_count = orders.filter(status='Cancelled').count()
+
     context = {
         'orders': orders.order_by('status', 'invoice_date', 'id'),
+        'total_orders_count': total_orders_count,
+        'pending_orders_count': pending_orders_count,
+        'completed_orders_count': completed_orders_count,
+        'cancelled_orders_count': cancelled_orders_count,
         'delivery_staff': delivery_staff,
         'areas': areas,
         'selected_area': selected_area,
