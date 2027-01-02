@@ -641,12 +641,33 @@ def number_to_words(number):
 @login_required
 def invoice_print(request, pk):
     """View to render the printable invoice styled for A4 half-page (A5 landscape)."""
-    # Fetch invoice, filtering by tenant is handled automatically by the custom TenantManager
-    invoice = get_object_or_404(SalesInvoice, id=pk)
-    items = invoice.items.all().select_related('product', 'batch')
-    
-    # Identify tenant details to print.
-    # Fallback to the invoice's own tenant if request.tenant is None (Admin mode)
+    # Fetch invoice and its print dependencies in a fixed number of queries.
+    # This prevents template/view relation lookups from triggering extra queries.
+    from django.db.models import Prefetch
+    from wholesaleApp.models import SalesInvoiceItem
+
+    invoice = get_object_or_404(
+        SalesInvoice.objects.select_related('customer', 'tenant').prefetch_related(
+            Prefetch(
+                'items',
+                queryset=SalesInvoiceItem.objects.select_related('product', 'batch').only(
+                    'id', 'sales_invoice_id', 'product_id', 'batch_id',
+                    'quantity', 'free_quantity', 'sale_rate',
+                    'discount_percentage', 'total_amount', 'is_retail',
+                    'product__id', 'product__name', 'product__pack_size',
+                    'product__hsn_code', 'product__gst_rate',
+                    'product__units_per_strip',
+                    'batch__id', 'batch__batch_number', 'batch__expiry_date',
+                    'batch__mrp',
+                ),
+            )
+        ),
+        id=pk,
+    )
+    items = invoice.items.all()
+
+    # Identify tenant details to print. Both invoice.tenant and customer
+    # are already loaded by select_related above.
     print_tenant = request.tenant or invoice.tenant
     
     # Calculate invoice items breakdown
@@ -716,10 +737,15 @@ def invoice_print(request, pk):
         
         # Fetch all unpaid Credit invoices for this customer to calculate aging
         today = datetime.date.today()
+        # Fetch only the three values needed for FIFO aging. Avoid loading
+        # full invoice models and unrelated columns for long customer histories.
         credit_invoices = SalesInvoice.objects.filter(
-            customer=customer,
-            payment_type='Credit'
-        ).order_by('invoice_date')
+            customer_id=customer.id,
+            payment_type='Credit',
+            invoice_date__lte=today,
+        ).order_by('invoice_date', 'id').values(
+            'invoice_number', 'invoice_date', 'net_amount'
+        )
         
         # Calculate payments received for this customer
         from wholesaleApp.models.customers import CustomerPayment
@@ -729,8 +755,8 @@ def invoice_print(request, pk):
         
         # Build aging from invoices — distribute payments FIFO (oldest first)
         remaining_payment = total_payments
-        for inv in credit_invoices:
-            inv_amount = inv.net_amount
+        for inv in credit_invoices.iterator(chunk_size=500):
+            inv_amount = inv['net_amount']
             if remaining_payment >= inv_amount:
                 remaining_payment -= inv_amount
                 continue  # Fully paid, skip
@@ -752,8 +778,8 @@ def invoice_print(request, pk):
                 aging_90_plus += pending_amount
             
             pending_bills.append({
-                'invoice_number': inv.invoice_number,
-                'invoice_date': inv.invoice_date,
+                'invoice_number': inv['invoice_number'],
+                'invoice_date': inv['invoice_date'],
                 'amount': pending_amount,
                 'days_old': days_old
             })
