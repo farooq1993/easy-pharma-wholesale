@@ -4,6 +4,9 @@ from wholesaleApp.models.tenant import get_current_tenant
 import hashlib
 import json
 import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _resolve_tenant_id(tenant_id):
@@ -13,33 +16,53 @@ def _resolve_tenant_id(tenant_id):
     return tenant.id if tenant else None
 
 
+def _safe_cache_get(key, default=None):
+    """Return a cache value, treating an unavailable Redis server as a cache miss."""
+    try:
+        return cache.get(key, default)
+    except Exception as exc:
+        logger.warning("Cache GET failed for %s; continuing without cache: %s", key, exc)
+        return default
+
+
+def _safe_cache_set(key, value, timeout=86400):
+    """Cache writes must never break a database-backed user operation."""
+    try:
+        cache.set(key, value, timeout=timeout)
+        return True
+    except Exception as exc:
+        logger.warning("Cache SET failed for %s; continuing without cache: %s", key, exc)
+        return False
+
+
 def get_cache_version(prefix, tenant_id=None):
-    """Retrieve or initialize the cache version for a specific list prefix and tenant."""
+    """Retrieve/init cache version; fall back to a unique version if Redis is down."""
     tenant_id = _resolve_tenant_id(tenant_id)
     v_key = f"{prefix}_ver_{tenant_id or 'all'}"
-    version = cache.get(v_key)
-    if not version:
-        version = int(time.time() * 1000)
-        cache.set(v_key, version, timeout=86400)
+    version = _safe_cache_get(v_key)
+    if isinstance(version, int) and version:
+        return version
+    version = int(time.time() * 1000)
+    _safe_cache_set(v_key, version, timeout=86400)
     return version
 
+
 def invalidate_list_cache(prefix, tenant_id=None):
-    """Atomically bump cache version to invalidate all cached list queries for prefix."""
+    """Invalidate cached lists without making Redis availability a write dependency."""
     tenant_id = _resolve_tenant_id(tenant_id)
     v_key = f"{prefix}_ver_{tenant_id or 'all'}"
-    current = cache.get(v_key)
-    if current is not None and isinstance(current, int):
-        new_version = current + 1
-    else:
-        new_version = int(time.time() * 1000)
-    cache.set(v_key, new_version, timeout=86400)
-    # Also invalidate global 'all' if tenant-specific
+    current = _safe_cache_get(v_key)
+    new_version = current + 1 if isinstance(current, int) else int(time.time() * 1000)
+    _safe_cache_set(v_key, new_version, timeout=86400)
+
+    # Also invalidate global 'all' if tenant-specific. Failure is non-fatal.
     if tenant_id:
         all_key = f"{prefix}_ver_all"
-        curr_all = cache.get(all_key)
-        new_all = (curr_all + 1) if (curr_all is not None and isinstance(curr_all, int)) else int(time.time() * 1000)
-        cache.set(all_key, new_all, timeout=86400)
+        curr_all = _safe_cache_get(all_key)
+        new_all = curr_all + 1 if isinstance(curr_all, int) else int(time.time() * 1000)
+        _safe_cache_set(all_key, new_all, timeout=86400)
     return new_version
+
 
 def make_cache_key(prefix, tenant_id, params_dict):
     """Construct a deterministic cache key based on version and query parameters."""
