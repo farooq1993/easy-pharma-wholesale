@@ -1,0 +1,70 @@
+<style>
+/* Layout for the bill create / edit screens */
+.bill-page > .card-body { padding: 1rem; }
+.bill-page .bill-keys kbd { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-size: .75rem; }
+.bill-page .bill-head { display: grid; grid-template-columns: 2.2fr 1.2fr 1.4fr 1fr 1fr 1.3fr; gap: .75rem; margin-left: 0; margin-right: 0; align-items: start; }
+.bill-page .bill-head > div { width: auto; max-width: none; margin: 0; padding: 0; min-width: 0; }
+.bill-page .bill-body { padding-top: .75rem !important; }
+
+.bill-page .bill-entry { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: 0; margin-right: 0; padding: .75rem !important; }
+.bill-page .bill-entry > div { flex: 1 1 58px; width: auto !important; max-width: none; margin: 0; padding: 0; min-width: 0; }
+.bill-page .bill-entry > div:first-child { flex: 2.2 1 135px; }
+.bill-page .bill-entry > div:nth-child(4) { flex: 1.5 1 100px; }
+.bill-page .bill-entry > div:nth-child(8) { flex: 1.3 1 85px; }
+.bill-page .bill-entry > div:last-child { flex: 0 0 auto; margin-left: auto; }
+.bill-page .bill-entry .form-control { padding-left: 6px; padding-right: 6px; }
+.bill-page .bill-entry label { white-space: nowrap; }
+.bill-page .bill-entry .btn { white-space: nowrap; min-height: 36px; }
+
+.bill-page .bill-left { display: flex; flex-direction: column; }
+.bill-page .bill-left > * { flex-shrink: 0; }
+.bill-page .bill-left > #productHistoryPanel { order: 2; margin-top: .5rem; }
+
+.bill-page .bill-summary { top: 12px !important; max-height: calc(100vh - 24px); overflow-y: auto; }
+.bill-page .bill-summary > .card-body { padding: 1rem !important; }
+.bill-page .bill-summary .border-bottom.py-3 { padding-top: .6rem !important; padding-bottom: .6rem !important; margin-top: .5rem !important; margin-bottom: .5rem !important; }
+.bill-page .bill-summary .grand-total-box { padding: .5rem !important; margin-bottom: .75rem !important; }
+.bill-page .bill-summary #submitBtn { padding-top: .6rem !important; padding-bottom: .6rem !important; font-size: 1rem; }
+/* Save and Cancel stay visible while the summary scrolls */
+.bill-page .bill-save { position: sticky; bottom: -1rem; background: #fff; padding: .5rem 0 1rem; margin-bottom: -1rem; z-index: 2; }
+
+/* All item columns fit beside the summary, so Total is never hidden behind it */
+#invoiceTable { table-layout: fixed; min-width: 0 !important; width: 100%; }
+#invoiceTable thead th { font-size: .74rem !important; padding: 7px 2px !important; white-space: normal; }
+#invoiceTable thead th:first-child { width: 19% !important; }
+#invoiceTable thead th:last-child { width: 4% !important; }
+#invoiceTable tbody td { padding: 4px 2px !important; overflow-wrap: anywhere; font-size: .82rem !important; }
+#invoiceTable .form-control, #invoiceTable .form-select { font-size: .82rem; padding-left: 4px; padding-right: 4px; width: 100%; }
+#invoiceTable .form-select { padding-right: 16px; background-position: right 3px center; background-size: 10px; }
+#invoiceTable .qty-input, #invoiceTable .free-input { min-width: 0; font-size: .86rem; }
+#invoiceTable .input-group > .form-control { width: 1%; }
+#invoiceTable .input-group > .btn { padding-left: 2px; padding-right: 2px; }
+#invoiceTable td:last-child .btn { padding: 2px 4px; }
+
+.bill-jump { display: none; }
+
+@media (max-width: 1199px) { .bill-page .bill-head { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media (max-width: 1199px) {
+  /* narrow screens: keep columns readable and scroll the table sideways */
+  #invoiceTable { min-width: 900px !important; }
+  .bill-page .bill-left > .table-responsive { overflow-x: auto !important; }
+}
+@media (max-width: 991px) {
+  .bill-page .bill-summary { position: static; max-height: none; }
+  .bill-page .bill-save { position: static; padding: 0; margin: 0; }
+  .bill-jump { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: #fff; border-top: 1px solid #cbd5e1; box-shadow: 0 -4px 14px rgba(15,23,42,.1); }
+  .bill-page { margin-bottom: 4.5rem; }
+}
+@media (max-width: 767px) {
+  .bill-page .bill-head { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .bill-page .bill-head > #customerSelectCol { grid-column: 1 / -1; }
+  .bill-page .bill-keys { display: none !important; }
+  .bill-page > .card-body { padding: .6rem; }
+  /* the wide items table scrolls inside its own box instead of stretching the page */
+  .bill-page .bill-left > .table-responsive { overflow-x: auto !important; }
+  .bill-page .btn-group > .btn { padding-left: .6rem !important; padding-right: .6rem !important; font-size: .8rem; }
+  .bill-page .bill-left > .d-flex.mb-3 { flex-wrap: wrap; gap: .5rem; }
+  .bill-page .bill-left > .d-flex.mb-3 .btn { white-space: nowrap; }
+  .bill-page .bill-mode { flex-direction: column !important; gap: .4rem; }
+}
+</style>

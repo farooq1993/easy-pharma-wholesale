@@ -1,0 +1,62 @@
+<style>
+/* Shared look for the sales screens */
+.main-content { min-width: 0; }
+.navbar h4 { margin-left: .75rem; }
+
+.sx-tabs { scrollbar-width: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px; margin-bottom: 1rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.sx-tabs a { white-space: nowrap; padding: 7px 14px; border-radius: 9px; color: #475569; text-decoration: none; font-weight: 600; font-size: .9rem; }
+.sx-tabs a:hover { background: #f1f5f9; color: #1e293b; }
+.sx-tabs a.active { background: #2563eb; color: #fff; }
+
+.sx-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.sx-head h5 { margin: 0; font-weight: 700; }
+.sx-head p { margin: 0; color: #64748b; font-size: .87rem; }
+
+.sx-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.05); margin-bottom: 1rem; }
+.sx-pad { padding: 1rem; }
+
+.sx-stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .75rem; margin-bottom: 1rem; }
+.sx-stat { display: flex; align-items: center; gap: .75rem; padding: .8rem 1rem; margin: 0; }
+.sx-stat > i { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; font-size: 1.15rem; background: #eff6ff; color: #2563eb; }
+.sx-stat span { display: block; color: #64748b; font-size: .75rem; font-weight: 700; text-transform: uppercase; }
+.sx-stat strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.sx-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.sx-filters > div { flex: 1 1 140px; min-width: 0; }
+.sx-filters > .sx-grow { flex: 2 1 220px; }
+.sx-filters > .sx-actions { flex: 0 0 auto; display: flex; gap: .4rem; }
+.sx-filters label { font-size: .74rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 2px; }
+
+.sx-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.sx-chips button { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 3px 12px; font-size: .8rem; font-weight: 600; color: #475569; }
+.sx-chips button:hover { border-color: #2563eb; color: #2563eb; }
+
+.sx-table { margin: 0; }
+.sx-table > thead th { background: #f8fafc; color: #64748b; font-size: .73rem !important; text-transform: uppercase; white-space: nowrap; padding: .65rem .6rem; }
+.sx-table > tbody td { padding: .6rem; font-size: .9rem !important; font-variant-numeric: tabular-nums; }
+.sx-table > :not(caption) > * > :first-child { padding-left: 1rem; }
+.sx-table > :not(caption) > * > :last-child { padding-right: 1rem; }
+.sx-num { text-align: right; white-space: nowrap; }
+.sx-nowrap { white-space: nowrap; }
+.sx-sub { display: block; color: #64748b; font-size: .8rem; }
+.sx-acts { display: flex; justify-content: flex-end; gap: .35rem; }
+.sx-icon { width: 34px; height: 34px; display: inline-grid; place-items: center; padding: 0; border-radius: 9px; }
+.sx-empty { text-align: center; padding: 2.5rem 1rem !important; color: #64748b; }
+.sx-empty i { display: block; font-size: 2rem; margin-bottom: .5rem; opacity: .5; }
+
+@media (max-width: 991px) { .sx-stats { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+/* Phones: each table row becomes a card */
+@media (max-width: 767px) {
+  .sx-stat > i { display: none; }
+  .table-responsive .sx-cards { min-width: 0; }
+  .sx-cards thead { display: none; }
+  .sx-cards, .sx-cards tbody, .sx-cards tr, .sx-cards td { display: block; width: 100%; }
+  .sx-cards tr { padding: .6rem .9rem; border-bottom: 1px solid #e2e8f0; }
+  .sx-cards > tbody > tr > td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border: 0; padding: .2rem 0; text-align: right; }
+  .sx-cards > tbody > tr > td[data-label]::before { content: attr(data-label); color: #64748b; font-size: .72rem; font-weight: 700; text-transform: uppercase; text-align: left; }
+  .sx-cards > tbody > tr > td:first-child, .sx-cards > tbody > tr > td:last-child { padding-left: 0; padding-right: 0; }
+  .sx-cards td.sx-empty { display: block; text-align: center; }
+  .sx-cards tr.d-none { display: none !important; }
+}
+</style>

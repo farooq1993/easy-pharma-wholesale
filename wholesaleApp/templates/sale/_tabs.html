@@ -1,0 +1,11 @@
+<nav class="sx-tabs d-print-none" aria-label="Sales">
+    {% with page=request.resolver_match.url_name %}
+    {% if 'sales_create' in user_perms %}<a href="{% url 'invoice_create' %}" class="{% if page == 'invoice_create' %}active{% endif %}"><i class="bi bi-plus-circle me-1"></i>New Bill</a>{% endif %}
+    {% if 'sales_view' in user_perms or 'sales_reprint' in user_perms %}<a href="{% url 'invoice_list' %}" class="{% if page == 'invoice_list' or page == 'invoice_edit' %}active{% endif %}"><i class="bi bi-receipt me-1"></i>Invoices</a>{% endif %}
+    {% if 'sales_return_view' in user_perms %}<a href="{% url 'sales_return_list' %}" class="{% if page == 'sales_return_list' or page == 'sales_return_create' %}active{% endif %}"><i class="bi bi-arrow-counterclockwise me-1"></i>Returns</a>{% endif %}
+    {% if 'sales_view' in user_perms %}
+    <a href="{% url 'delivery_management' %}" class="{% if page == 'delivery_management' %}active{% endif %}"><i class="bi bi-truck me-1"></i>Delivery</a>
+    <a href="{% url 'invoice_email_bulk' %}" class="{% if page == 'invoice_email_bulk' %}active{% endif %}"><i class="bi bi-envelope me-1"></i>Email / WhatsApp</a>
+    {% endif %}
+    {% endwith %}
+</nav>

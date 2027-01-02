@@ -4,6 +4,8 @@
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
+{% include 'sale/_ui.html' %}
+{% include 'sale/_tabs.html' %}
 <div class="row">
     <div class="col-12">
         <form method="POST" id="salesReturnForm">
@@ -79,8 +81,8 @@
                         <div class="card-body p-4">
                             <h6 class="fw-bold text-dark mb-2"><i class="bi bi-info-circle-fill text-primary me-2"></i>Inventory &amp; Ledger Notes</h6>
                             <ul class="small text-muted mb-0">
-                                <li>Submitting this return will **increase** the inventory stock of the selected batches (restocking).</li>
-                                <li>The customer's outstanding balance will be **reduced** by the Net Refund amount.</li>
+                                <li>Submitting this return will <strong>increase</strong> the inventory stock of the selected batches (restocking).</li>
+                                <li>The customer's outstanding balance will be <strong>reduced</strong> by the Net Refund amount.</li>
                             </ul>
                         </div>
                     </div>
@@ -234,6 +236,11 @@
 <style>
     .table-responsive {
         overflow: visible !important;
+    }
+    @media (max-width: 767px) {
+        /* keep the wide item rows scrolling inside the card on phones */
+        #itemsTable { min-width: 760px; }
+        div:has(> #itemsTable) { overflow-x: auto !important; }
     }
     tr:focus-within {
         position: relative;

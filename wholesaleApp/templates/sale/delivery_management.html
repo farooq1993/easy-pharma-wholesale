@@ -4,63 +4,25 @@
 {% block page_title %}Delivery Management{% endblock %}
 
 {% block content %}
+{% include 'sale/_ui.html' %}
+{% include 'sale/_tabs.html' %}
 <style>
-    .delivery-page {
-        font-size: 17px !important;
-        font-family: "Trebuchet MS", "Segoe UI", sans-serif !important;
-    }
-    .delivery-page .form-label {
-        font-size: 15px !important;
-        font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #334155 !important;
-    }
-    .delivery-page .card-header h5 {
-        font-size: 20px !important;
-        font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-        letter-spacing: 0.01em;
-    }
-    .delivery-page .card-header small,
-    .delivery-page #selectedCount {
-        font-size: 15px !important;
-    }
-    .delivery-page table {
-        font-size: 16px !important;
-    }
-    .delivery-page table thead {
-        font-size: 14px !important;
-        font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-    }
-    .delivery-page table td,
-    .delivery-page table th {
-        padding-top: 0.88rem;
-        padding-bottom: 0.88rem;
-    }
-    .delivery-page table td .small,
-    .delivery-page table td [style*="font-size: 10px"],
-    .delivery-page table td [style*="font-size: 11px"] {
-        font-size: 14px !important;
-    }
-    .delivery-page table td .badge {
-        font-size: 13px !important;
-    }
-    .delivery-page .btn-sm,
-    .delivery-page .form-select-sm {
-        font-size: 15px !important;
-    }
+.delivery-page .card-header h5 { font-size: 1.05rem; }
+.delivery-page table { font-size: .9rem; }
+.delivery-page thead th { position: sticky; top: 0; z-index: 1; font-size: .73rem !important; text-transform: uppercase; color: #64748b; background: #f8fafc; }
 </style>
 
-<div class="container-fluid py-4 delivery-page">
+<div class="container-fluid px-0 delivery-page">
+    <div class="sx-head">
+        <div><h5>Delivery Management</h5><p>Pending bills assign karein aur delivery status update karein</p></div>
+    </div>
+
     <!-- Filter Section Card -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-4">
-            <h5 class="fw-bold text-dark mb-3"><i class="bi bi-funnel text-primary me-2"></i>Filter Deliveries</h5>
-            <form method="GET" class="row g-3">
+        <div class="card-body p-3">
+                        <form method="GET" class="row g-3">
                 <div class="col-md-5">
-                    <label class="form-label text-muted small uppercase font-monospace">Filter by Area</label>
+                    <label class="form-label text-muted small">Filter by Area</label>
                     <select name="area" class="form-select border-light-subtle rounded-3 py-2">
                         <option value="">All Areas</option>
                         {% for area in areas %}
@@ -71,7 +33,7 @@
                     </select>
                 </div>
                 <div class="col-md-5">
-                    <label class="form-label text-muted small uppercase font-monospace">Filter by Assigned Staff</label>
+                    <label class="form-label text-muted small">Filter by Assigned Staff</label>
                     <select name="staff" class="form-select border-light-subtle rounded-3 py-2">
                         <option value="">All Staff</option>
                         {% for staff in delivery_staff %}
@@ -125,9 +87,12 @@
                             <span class="text-muted small" id="selectedCount">0 selected</span>
                         </div>
 
+                        <div class="px-3 py-2 border-bottom">
+                            <input type="search" id="unassignedSearch" class="form-control form-control-sm" placeholder="Search bill no., customer or area" aria-label="Search unassigned bills">
+                        </div>
                         <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
                             <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light text-muted uppercase font-monospace" style="font-size: 11px; letter-spacing: 0.5px;">
+                                <thead class="table-light text-muted">
                                     <tr>
                                         <th class="ps-4" style="width: 40px;">
                                             <div class="form-check">
@@ -141,7 +106,7 @@
                                 </thead>
                                 <tbody>
                                     {% for inv in unassigned_invoices %}
-                                    <tr>
+                                    <tr class="unassigned-row">
                                         <td class="ps-4">
                                             <div class="form-check">
                                                 <input class="form-check-input invoice-checkbox" type="checkbox" name="invoice_ids" value="{{ inv.id }}">
@@ -191,7 +156,7 @@
                 <div class="card-body p-0">
                     <div class="table-responsive" style="max-height: 565px; overflow-y: auto;">
                         <table class="table table-hover align-middle mb-0">
-                            <thead class="table-light text-muted uppercase font-monospace" style="font-size: 11px; letter-spacing: 0.5px;">
+                            <thead class="table-light text-muted">
                                 <tr>
                                     <th class="ps-4">Bill</th>
                                     <th>Customer & Area</th>
@@ -225,7 +190,7 @@
                                                 <button type="submit" name="new_status" value="Delivered" class="btn btn-sm btn-success rounded-start-pill px-2.5" title="Mark as Delivered">
                                                     <i class="bi bi-check-lg"></i> Deliver
                                                 </button>
-                                                <button type="submit" name="new_status" value="Cancelled" class="btn btn-sm btn-outline-danger rounded-end-pill px-2.5" title="Mark as Cancelled">
+                                                <button type="submit" name="new_status" value="Cancelled" class="btn btn-sm btn-outline-danger rounded-end-pill px-2.5" title="Mark as Cancelled" onclick="return confirm('Cancel delivery for bill {{ inv.invoice_number|escapejs }}?')">
                                                     <i class="bi bi-x-lg"></i> Cancel
                                                 </button>
                                             </div>
@@ -266,11 +231,29 @@ document.addEventListener('DOMContentLoaded', function() {
     if (selectAllUnassigned) {
         selectAllUnassigned.addEventListener('change', function() {
             invoiceCheckboxes.forEach(cb => {
-                cb.checked = selectAllUnassigned.checked;
+                // Rows hidden by the search box are never bulk-selected
+                if (!cb.closest('tr').classList.contains('d-none')) {
+                    cb.checked = selectAllUnassigned.checked;
+                }
             });
             updateControls();
         });
     }
+
+    const unassignedSearch = document.getElementById('unassignedSearch');
+    unassignedSearch.addEventListener('input', function() {
+        const q = this.value.trim().toLowerCase();
+        document.querySelectorAll('.unassigned-row').forEach(row => {
+            const hide = !row.textContent.toLowerCase().includes(q);
+            row.classList.toggle('d-none', hide);
+            // Do not keep a bill selected once it is out of sight
+            if (hide) row.querySelector('.invoice-checkbox').checked = false;
+        });
+        selectAllUnassigned.checked = false;
+        updateControls();
+    });
+    // Enter in the search box must not submit the assign form
+    unassignedSearch.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
 
     invoiceCheckboxes.forEach(cb => {
         cb.addEventListener('change', function() {
