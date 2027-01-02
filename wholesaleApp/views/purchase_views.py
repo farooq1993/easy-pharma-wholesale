@@ -867,12 +867,6 @@ def purchase_entry_edit(request, pk):
         return redirect('purchase_entry_list')
         
     entry = get_object_or_404(PurchaseEntry, pk=pk)
-    if entry.purchase_order_id or entry.items.filter(purchase_order_item__isnull=False).exists():
-        messages.error(
-            request,
-            "This purchase invoice is linked to a Purchase Order. To avoid changing received quantities or stock incorrectly, delete and recreate it if a correction is required."
-        )
-        return redirect('purchase_entry_list')
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
     if is_date_in_closed_fy(entry.invoice_date):
         messages.error(request, "Action Denied: This purchase entry falls within a closed Financial Year and cannot be modified.")
@@ -910,6 +904,119 @@ def purchase_entry_edit(request, pk):
         except ValidationError as error:
             messages.error(request, message_of(error))
             return redirect('purchase_entry_edit', pk=entry.pk)
+
+        # Read the edited invoice lines and preserve PO item links from the edit form.
+        from django.utils.dateparse import parse_date
+        product_ids = request.POST.getlist('product[]')
+        batches = request.POST.getlist('batch_number[]')
+        expiries = request.POST.getlist('expiry_date[]')
+        mrps = request.POST.getlist('mrp[]')
+        p_rates = request.POST.getlist('purchase_rate[]')
+        s_rates = request.POST.getlist('sale_rate[]')
+        wholesale_rates = request.POST.getlist('wholesale_rate[]')
+        rate_cs = request.POST.getlist('rate_c[]')
+        quantities = request.POST.getlist('quantity[]')
+        free_quantities = request.POST.getlist('free_quantity[]')
+        free_units = request.POST.getlist('free_unit[]')
+        purchase_units = request.POST.getlist('purchase_unit[]')
+        discounts = request.POST.getlist('discount_percentage[]')
+        totals = request.POST.getlist('total_amount[]')
+        po_item_ids = request.POST.getlist('po_item_id[]')
+        if len(po_item_ids) < len(product_ids):
+            po_item_ids.extend([''] * (len(product_ids) - len(po_item_ids)))
+
+        if not product_ids:
+            messages.error(request, "Add at least one medicine before updating the purchase invoice.")
+            return redirect('purchase_entry_edit', pk=entry.pk)
+
+        # Resolve the source PO from the invoice header or any existing linked line.
+        old_items = list(entry.items.select_related('purchase_order_item__purchase_order', 'product'))
+        source_po = entry.purchase_order
+        if not source_po:
+            source_po = next(
+                (item.purchase_order_item.purchase_order
+                 for item in old_items if item.purchase_order_item_id),
+                None
+            )
+
+        po_items_by_id = {}
+        old_po_receipt_deltas = {}
+        new_po_receipt_deltas = {}
+        if source_po:
+            source_po = PurchaseOrder.objects.select_for_update().get(pk=source_po.pk)
+            if source_po.status == 'Cancelled':
+                messages.error(request, "This invoice is linked to a cancelled Purchase Order and cannot be updated.")
+                return redirect('purchase_entry_edit', pk=entry.pk)
+            if str(source_po.supplier_id) != str(supplier_id):
+                messages.error(request, "Supplier cannot be changed because this invoice is linked to a Purchase Order for another supplier.")
+                return redirect('purchase_entry_edit', pk=entry.pk)
+
+            po_items_by_id = {
+                str(item.id): item
+                for item in PurchaseOrderItem.objects.select_for_update()
+                .filter(purchase_order=source_po)
+                .select_related('product')
+            }
+
+            # Temporarily account for this invoice's previous receipt so the
+            # replacement rows are checked against the true remaining quantity.
+            for old_item in old_items:
+                po_item = old_item.purchase_order_item
+                if not po_item or po_item.purchase_order_id != source_po.pk:
+                    continue
+                factor = (
+                    max(1, int(old_item.strips_per_box_snapshot or 1))
+                    if old_item.purchase_unit == 'BOX' else 1
+                )
+                old_po_receipt_deltas[po_item.id] = (
+                    old_po_receipt_deltas.get(po_item.id, 0)
+                    + int(old_item.quantity or 0) * factor
+                )
+
+        elif any((value or '').strip() for value in po_item_ids):
+            messages.error(request, "This invoice has no source Purchase Order. Reload it before adding PO-linked lines.")
+            return redirect('purchase_entry_edit', pk=entry.pk)
+
+        for index, po_item_id in enumerate(po_item_ids):
+            po_item_id = (po_item_id or '').strip()
+            if not po_item_id:
+                continue
+            po_item = po_items_by_id.get(po_item_id)
+            if not source_po or not po_item:
+                messages.error(request, f"Row {index + 1}: selected PO item does not belong to this invoice's Purchase Order.")
+                return redirect('purchase_entry_edit', pk=entry.pk)
+            if index >= len(product_ids) or str(product_ids[index]) != str(po_item.product_id):
+                messages.error(request, f"Row {index + 1}: medicine does not match its linked Purchase Order line.")
+                return redirect('purchase_entry_edit', pk=entry.pk)
+
+            try:
+                billed_qty = int(quantities[index])
+                product = ProductMaster.objects.get(pk=product_ids[index], is_deleted=False)
+                unit_value = (purchase_units[index] if index < len(purchase_units) else 'STRIP').upper()
+                factor = max(1, int(product.strips_per_box or 1)) if unit_value == 'BOX' else 1
+                billed_stock_qty = billed_qty * factor
+                if billed_qty <= 0:
+                    raise ValueError
+            except (ValueError, TypeError, IndexError, ProductMaster.DoesNotExist):
+                messages.error(request, f"Row {index + 1}: enter a valid billed quantity and purchase unit.")
+                return redirect('purchase_entry_edit', pk=entry.pk)
+
+            new_po_receipt_deltas[po_item.id] = new_po_receipt_deltas.get(po_item.id, 0) + billed_stock_qty
+
+        for po_item_id, new_qty in new_po_receipt_deltas.items():
+            po_item = po_items_by_id[str(po_item_id)]
+            old_qty = old_po_receipt_deltas.get(po_item.id, 0)
+            available_before_edit = max(
+                0,
+                int(po_item.quantity or 0) - (int(po_item.received_quantity or 0) - old_qty)
+            )
+            if new_qty > available_before_edit:
+                messages.error(
+                    request,
+                    f"{po_item.product.name}: edited invoice quantity ({new_qty} packs) exceeds the PO quantity available after reversing this invoice ({available_before_edit} packs)."
+                )
+                return redirect('purchase_entry_edit', pk=entry.pk)
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -917,7 +1024,6 @@ def purchase_entry_edit(request, pk):
         net_amount = Decimal(request.POST.get('net_amount', 0))
         
         # 1. Revert previous stock additions
-        old_items = list(entry.items.all())
         for item in old_items:
             # Look up batch in database to revert stock
             try:
@@ -947,6 +1053,7 @@ def purchase_entry_edit(request, pk):
         
         # 4. Save updated entry headers
         entry.supplier_id = supplier_id
+        entry.purchase_order = source_po
         entry.invoice_number = invoice_number
         entry.invoice_date = invoice_date
         entry.payment_type = payment_type
@@ -961,20 +1068,6 @@ def purchase_entry_edit(request, pk):
         entry.save()
         
         # 5. Extract item rows
-        product_ids = request.POST.getlist('product[]')
-        batches = request.POST.getlist('batch_number[]')
-        expiries = request.POST.getlist('expiry_date[]')
-        mrps = request.POST.getlist('mrp[]')
-        p_rates = request.POST.getlist('purchase_rate[]')
-        s_rates = request.POST.getlist('sale_rate[]')
-        wholesale_rates = request.POST.getlist('wholesale_rate[]')
-        rate_cs = request.POST.getlist('rate_c[]')
-        quantities = request.POST.getlist('quantity[]')
-        free_quantities = request.POST.getlist('free_quantity[]')
-        free_units = request.POST.getlist('free_unit[]')
-        purchase_units = request.POST.getlist('purchase_unit[]')
-        discounts = request.POST.getlist('discount_percentage[]')
-        totals = request.POST.getlist('total_amount[]')
         
         for i in range(len(product_ids)):
             prod_id = product_ids[i]
@@ -1007,7 +1100,9 @@ def purchase_entry_edit(request, pk):
             rc_per_strip = rc_val
 
             PurchaseEntryItem.objects.create(
-                purchase_entry=entry, product=product, batch_number=batch_no,
+                purchase_entry=entry,
+                purchase_order_item=po_items_by_id.get((po_item_ids[i] or '').strip()) if source_po and (po_item_ids[i] or '').strip() else None,
+                product=product, batch_number=batch_no,
                 expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
                 sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
                 quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
@@ -1025,6 +1120,28 @@ def purchase_entry_edit(request, pk):
             batch.rate_c = rc_per_strip
             batch.save()
             
+        # Reconcile Purchase Order received quantities after replacing invoice lines.
+        if source_po:
+            for po_item in po_items_by_id.values():
+                old_qty = old_po_receipt_deltas.get(po_item.id, 0)
+                new_qty = new_po_receipt_deltas.get(po_item.id, 0)
+                if old_qty or new_qty:
+                    po_item.received_quantity = max(
+                        0,
+                        int(po_item.received_quantity or 0) - old_qty + new_qty
+                    )
+                    po_item.save(update_fields=['received_quantity'])
+
+            ordered_total = sum(int(item.quantity or 0) for item in po_items_by_id.values())
+            received_total = sum(int(item.received_quantity or 0) for item in po_items_by_id.values())
+            if received_total <= 0:
+                source_po.status = 'Sent'
+            elif received_total >= ordered_total:
+                source_po.status = 'Completed'
+            else:
+                source_po.status = 'Partially Received'
+            source_po.save(update_fields=['status', 'updated_at'])
+
         # 6. Update Supplier balance if new type is Credit
         if entry.payment_type == 'Credit':
             new_supplier = entry.supplier
