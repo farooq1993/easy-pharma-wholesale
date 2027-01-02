@@ -286,6 +286,27 @@ def purchase_entry_create(request):
             messages.error(request, upload_error)
             return redirect('purchase_entry_create')
 
+        # Validate every batch expiry before creating the purchase header.
+        # PurchaseEntryItem.expiry_date is a required DateField; an empty
+        # browser input otherwise reaches the database as "" and raises 500.
+        from django.utils.dateparse import parse_date
+        product_ids = request.POST.getlist('product[]')
+        batches = request.POST.getlist('batch_number[]')
+        expiries = request.POST.getlist('expiry_date[]')
+
+        for row_index, prod_id in enumerate(product_ids):
+            raw_expiry = expiries[row_index].strip() if row_index < len(expiries) else ''
+            parsed_expiry = parse_date(raw_expiry) if raw_expiry else None
+            if not parsed_expiry:
+                product_name = ProductMaster.objects.filter(
+                    pk=prod_id, is_deleted=False
+                ).values_list('name', flat=True).first() or f'Row {row_index + 1}'
+                messages.error(
+                    request,
+                    f"Expiry date is missing or invalid for {product_name}. Enter expiry in YYYY-MM-DD format before saving."
+                )
+                return redirect('purchase_entry_create')
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -308,10 +329,7 @@ def purchase_entry_create(request):
             created_by=request.user if request.user.is_authenticated else None
         )
         
-        # Extract item rows
-        product_ids = request.POST.getlist('product[]')
-        batches = request.POST.getlist('batch_number[]')
-        expiries = request.POST.getlist('expiry_date[]')
+        # Extract item rows (validated above before creating the entry).
         mrps = request.POST.getlist('mrp[]')
         p_rates = request.POST.getlist('purchase_rate[]')
         s_rates = request.POST.getlist('sale_rate[]')
@@ -327,7 +345,7 @@ def purchase_entry_create(request):
         for i in range(len(product_ids)):
             prod_id = product_ids[i]
             batch_no = batches[i]
-            exp_date = expiries[i]
+            exp_date = parse_date(expiries[i].strip())
             mrp_val = Decimal(mrps[i])
             pr_val = Decimal(p_rates[i])
             sr_val = Decimal(s_rates[i])
