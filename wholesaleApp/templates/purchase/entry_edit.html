@@ -1637,18 +1637,23 @@
         const rateC = parseFloat(document.getElementById("entryRateC").value) || 0;
         const mrp = parseFloat(document.getElementById("entryMrp").value) || 0;
 
-        document.getElementById("modalPurRateDisp").textContent = prate.toFixed(2);
-        document.getElementById("modalDiscBadge").textContent = `Disc: ${disc.toFixed(2)}%`;
-        document.getElementById("modalDealDisp").textContent = `${qty} + ${free}`;
+        const purRateDisplay = document.getElementById("modalPurRateDisp");
+        if (purRateDisplay) purRateDisplay.textContent = prate.toFixed(2);
+        const discBadge = document.getElementById("modalDiscBadge");
+        if (discBadge) discBadge.textContent = `Disc: ${disc.toFixed(2)}%`;
+        const dealDisplay = document.getElementById("modalDealDisp");
+        if (dealDisplay) dealDisplay.textContent = `${qty} + ${free}`;
 
         const totalQty = qty + free;
         const dealBonus = totalQty > 0 && free > 0 ? ((free / totalQty) * 100).toFixed(1) : "0.0";
-        document.getElementById("modalDealBonusBadge").textContent = `Deal Bonus: ${dealBonus}% Free`;
+        const dealBonusBadge = document.getElementById("modalDealBonusBadge");
+        if (dealBonusBadge) dealBonusBadge.textContent = `Deal Bonus: ${dealBonus}% Free`;
 
         // Effective Cost calculation
         const netCostAfterDisc = prate * (1 - (disc / 100));
         const effectiveCost = totalQty > 0 ? ((qty * netCostAfterDisc) / totalQty) : netCostAfterDisc;
-        document.getElementById("modalEffectiveCostDisp").textContent = effectiveCost.toFixed(2);
+        const effectiveCostDisplay = document.getElementById("modalEffectiveCostDisp");
+        if (effectiveCostDisplay) effectiveCostDisplay.textContent = effectiveCost.toFixed(2);
 
         // Pre-fill rate inputs
         document.getElementById("modalRateA").value = srate > 0 ? srate.toFixed(2) : (effectiveCost > 0 ? (effectiveCost * 1.15).toFixed(2) : (prate * 1.15).toFixed(2));
@@ -1690,7 +1695,8 @@
     }
 
     function calcModalMargins() {
-        const effCost = parseFloat(document.getElementById("modalEffectiveCostDisp").textContent) || 0;
+        const effectiveCostElement = document.getElementById("modalEffectiveCostDisp");
+        const effCost = parseFloat(effectiveCostElement?.textContent) || 0;
         const rateA = parseFloat(document.getElementById("modalRateA").value) || 0;
         const rateB = parseFloat(document.getElementById("modalRateB").value) || 0;
         const rateC = parseFloat(document.getElementById("modalRateC").value) || 0;
