@@ -2753,25 +2753,50 @@ class PharmaValidationTests(TenantAwareTestCase):
         self.sale(customer='', is_retail='1', patient_name='Ravi', doctor_name='Dr. Rao')
         self.assertEqual(SalesInvoice.objects.count(), 1)
 
-    def test_sales_return_limited_to_sold_quantity(self):
-        from wholesaleApp.models import SalesReturn
+    def test_sales_return_limited_to_original_b2b_invoice_quantity(self):
+        from wholesaleApp.models import SalesReturn, SalesReturnItem
         self.sale(lines=((4, 1, '80', '0'),))
+        invoice = SalesInvoice.objects.get()
+        invoice_item = invoice.items.get()
 
-        def give_back(quantity, number):
-            self.client.post(reverse('sales_return_create'), {
-                'customer': self.customer.id, 'return_number': number, 'return_date': '2026-07-14',
-                'gross_amount': '80', 'gst_amount': '0', 'net_amount': '80',
-                'product[]': [self.product.id], 'batch[]': [self.batch.id],
-                'sale_rate[]': ['80'], 'quantity[]': [quantity], 'total_amount[]': ['80']})
+        def give_back(quantity, number, free_quantity='0'):
+            return self.client.post(reverse('sales_return_create'), {
+                'customer': self.customer.id,
+                'original_invoice': invoice.id,
+                'return_number': number,
+                'return_date': '2026-07-14',
+                'note_type': 'COMMERCIAL',
+                'return_reason': 'GOODS_RETURN',
+                'invoice_item_id[]': [invoice_item.id],
+                'quantity[]': [quantity],
+                'free_quantity[]': [free_quantity],
+                'stock_disposition[]': ['QUARANTINE'],
+                'qc_approved[]': ['off'],
+            }, follow=False)
 
-        for bad in ('6', '-1', '0', '1.5'):
-            give_back(bad, 'SR-1')
+        for bad in ('6', '-1', '1.5'):
+            give_back(bad, 'CN-TEST-1')
         self.assertEqual(SalesReturn.objects.count(), 0)
-        give_back('3', 'SR-1')
-        give_back('1', 'SR-1')      # duplicate number
-        give_back('3', 'SR-2')      # only 2 left
+
+        give_back('3', 'CN-TEST-1')
         self.assertEqual(SalesReturn.objects.count(), 1)
-        self.assertEqual(self.stock(), 8)
+        give_back('1', 'CN-TEST-1')   # duplicate Credit Note number
+        give_back('2', 'CN-TEST-2')   # only one billed unit remains
+        self.assertEqual(SalesReturn.objects.count(), 1)
+
+        # Free goods can be physically returned for stock tracking but are not taxable credit.
+        give_back('0', 'CN-TEST-3', free_quantity='1')
+        self.assertEqual(SalesReturn.objects.count(), 2)
+        free_return = SalesReturnItem.objects.filter(
+            sales_return__return_number='CN-TEST-3'
+        ).get()
+        self.assertEqual(free_return.taxable_amount, 0)
+
+        give_back('1', 'CN-TEST-4')
+        self.assertEqual(SalesReturn.objects.count(), 3)
+        self.batch.refresh_from_db()
+        self.assertEqual(self.batch.quantity, 5)  # returned goods remain in quarantine
+        self.assertEqual(self.batch.quarantine_quantity, 5)
 
     def purchase(self, url=None, **extra):
         data = {
