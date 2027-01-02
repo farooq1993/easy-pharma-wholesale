@@ -1429,15 +1429,29 @@ def delivery_management(request):
                         )
                     except Exception:
                         pass
-        elif action == 'assign' and invoice_id:
+        elif action == 'assign':
             staff_id = request.POST.get('delivery_staff')
+            invoice_ids = request.POST.getlist('invoice_ids')
+            if invoice_id:
+                invoice_ids.append(invoice_id)
+            invoice_ids = list(dict.fromkeys(value for value in invoice_ids if value))
             try:
-                staff_user = User.objects.get(id=staff_id, profile__tenant=tenant)
-                invoice = get_object_or_404(SalesInvoice, id=invoice_id, tenant=tenant, invoice_date=today, status='Pending')
-                invoice.assigned_delivery_boy = staff_user
-                invoice.save(update_fields=['assigned_delivery_boy'])
-                messages.success(request, f"Bill {invoice.invoice_number} assigned to {staff_user.username}.")
-            except User.DoesNotExist:
+                staff_user = User.objects.get(
+                    id=staff_id,
+                    profile__tenant=tenant,
+                    profile__role__in=['Delivery Boy', 'Salesman', 'MR'],
+                )
+                assigned_count = SalesInvoice.objects.filter(
+                    id__in=invoice_ids,
+                    tenant=tenant,
+                    invoice_date=today,
+                    status='Pending',
+                ).update(assigned_delivery_boy=staff_user)
+                if assigned_count:
+                    messages.success(request, f"{assigned_count} bill(s) assigned to {staff_user.username}.")
+                else:
+                    messages.warning(request, "No eligible pending bills were selected for assignment.")
+            except (User.DoesNotExist, TypeError, ValueError):
                 messages.error(request, "Selected staff member does not belong to this firm.")
 
         return redirect(request.get_full_path())
