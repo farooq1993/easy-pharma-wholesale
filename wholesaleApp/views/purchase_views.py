@@ -409,19 +409,35 @@ def purchase_entry_create(request):
 
 @login_required
 def purchase_bill_attachment(request, pk):
-    """Stream a private purchase bill attachment from the database."""
+    """Stream a private bill only to users with purchase access in the active tenant."""
     from django.http import FileResponse, Http404
+    from wholesaleApp.views.security_helpers import has_feature_access
+
+    if not (
+        has_feature_access(request.user, 'purchase_view')
+        or has_feature_access(request.user, 'purchase_create')
+        or has_feature_access(request.user, 'purchase_edit')
+    ):
+        messages.error(request, "Access denied: you do not have permission to view purchase bills.")
+        return redirect('home')
+
     entry = get_object_or_404(PurchaseEntry, pk=pk)
     if not entry.bill_attachment_data:
         raise Http404("No supplier bill is attached to this purchase entry.")
+
     from io import BytesIO
+    import mimetypes
+    import os
+    content_type = entry.bill_attachment_content_type or mimetypes.guess_type(entry.bill_attachment_name)[0] or "application/octet-stream"
+    safe_name = os.path.basename(entry.bill_attachment_name or f"purchase-bill-{entry.pk}")
     response = FileResponse(
         BytesIO(bytes(entry.bill_attachment_data)),
-        content_type=entry.bill_attachment_content_type or "application/octet-stream",
+        content_type=content_type,
         as_attachment=True,
-        filename=entry.bill_attachment_name or f"purchase-bill-{entry.pk}",
+        filename=safe_name,
     )
     response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
 
 def purchase_entry_print(request, pk):
