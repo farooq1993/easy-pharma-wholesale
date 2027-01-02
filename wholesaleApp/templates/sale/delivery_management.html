@@ -23,7 +23,7 @@
           <label class="form-label text-muted small">Filter by Area</label>
           <select name="area" class="form-select rounded-3">
             <option value="">All Areas</option>
-            {% for area in areas %}<option value="{{ area.id }}" {% if selected_area == area.id|stringformat:"s" %}selected{% endif %}>{{ area.city }}{% if area.area_name %} ({{ area.area_name }}){% endif %}</option>{% endfor %}
+            {% for area in areas %}<option value="{{ area.id }}" {% if selected_area == area.id|stringformat:"s" %}selected{% endif %}>{{ area.city }}</option>{% endfor %}
           </select>
         </div>
         <div class="col-md-4">
