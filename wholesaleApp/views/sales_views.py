@@ -473,6 +473,7 @@ def invoice_create(request):
                 sale_rate=s_rate,
                 discount_percentage=disc_pct,
                 total_amount=total_val,
+                gst_rate_snapshot=ProductMaster.objects.get(pk=prod_id).gst_rate,
                 is_retail=is_retail
             )
             
@@ -848,6 +849,9 @@ def invoice_edit(request, pk):
         return redirect('invoice_list')
         
     invoice = get_object_or_404(SalesInvoice, pk=pk)
+    if invoice.credit_notes.exists():
+        messages.error(request, "This invoice has issued Credit Notes. It cannot be edited without first resolving those Credit Notes.")
+        return redirect('invoice_list')
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
     if is_date_in_closed_fy(invoice.invoice_date):
         messages.error(request, "Action Denied: This invoice falls within a closed Financial Year and cannot be modified.")
@@ -967,6 +971,7 @@ def invoice_edit(request, pk):
                 sale_rate=s_rate,
                 discount_percentage=disc_pct,
                 total_amount=total_val,
+                gst_rate_snapshot=ProductMaster.objects.get(pk=prod_id).gst_rate,
                 is_retail=is_retail
             )
             # Deduct stock
@@ -1043,6 +1048,9 @@ def invoice_delete(request, pk):
         return redirect('invoice_list')
         
     invoice = get_object_or_404(SalesInvoice, pk=pk)
+    if invoice.credit_notes.exists():
+        messages.error(request, "This invoice has issued Credit Notes. It cannot be deleted; use the appropriate adjustment process.")
+        return redirect('invoice_list')
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
     if is_date_in_closed_fy(invoice.invoice_date):
         messages.error(request, "Action Denied: This invoice falls within a closed Financial Year and cannot be deleted.")
