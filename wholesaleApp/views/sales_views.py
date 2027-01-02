@@ -1450,6 +1450,7 @@ def delivery_management(request):
 
     context = {
         'orders': orders.order_by('status', 'invoice_date', 'id'),
+        'unassigned_invoices': orders.filter(assigned_delivery_boy__isnull=True),
         'total_orders_count': total_orders_count,
         'pending_orders_count': pending_orders_count,
         'completed_orders_count': completed_orders_count,
