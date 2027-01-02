@@ -2715,8 +2715,11 @@ function getScannedRowAmounts(item, idx) {
     }
 
     function recalculateScannedTableTotals() {
+        // The preview table contains only products already matched to Product Master.
+        // Missing-master rows stay in the warning list and must not inflate this subtotal.
         let totalQty = 0, totalNet = 0;
         scannedItemRows.forEach((item, idx) => {
+            if (!item.product_id || item.is_missing_master) return;
             const amounts = getScannedRowAmounts(item, idx);
             totalQty += amounts.qty;
             totalNet += amounts.total;
@@ -3074,7 +3077,7 @@ function getScannedRowAmounts(item, idx) {
                             </tbody>
                             <tfoot class="table-light fw-bold">
                                 <tr>
-                                    <td colspan="4" class="text-start ps-3">BILL TOTAL (excluding tax)</td>
+                                    <td colspan="4" class="text-start ps-3">MATCHED ITEMS TOTAL (incl. GST)</td>
                                     <td class="text-center text-success" id="previewTotalQty">0</td>
                                     <td colspan="4"></td>
                                     <td class="text-end text-success fs-6" id="previewTotalNet">₹0.00</td>
