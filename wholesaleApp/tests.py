@@ -1744,6 +1744,29 @@ class SupplierStateCodeTests(TestCase):
         self.assertEqual(supplier.state_code, "29")
         self.assertTrue(supplier.is_out_state)
 
+    def test_quick_supplier_duplicate_mobile_returns_existing_supplier(self):
+        existing = SupplierMaster.objects.create(
+            tenant=self.tenant,
+            name="MADHUR PHARMA",
+            mobile="09860987998",
+            city="MUMBAI",
+            state="Maharashtra",
+            state_code="27",
+        )
+
+        response = self.client.post(reverse("supplier_create") + "?json=true", {
+            "name": "MADHUR PHARMA",
+            "mobile": "09860987998",
+            "city": "MUMBAI",
+            "state": "27",
+            "gstin": "",
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "duplicate")
+        self.assertEqual(response.json()["id"], existing.id)
+        self.assertEqual(SupplierMaster.objects.filter(mobile="09860987998").count(), 1)
+
     def test_supplier_state_must_match_gstin_state_code(self):
         response = self.client.post(reverse("supplier_create"), {
             "name": "Mismatched Distributor",
