@@ -1662,6 +1662,7 @@ def sales_return_create(request):
 def sales_return_delete(request, pk):
     from wholesaleApp.models.sales import SalesReturn, SalesReturnItem
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
+    from wholesaleApp.utils.list_helpers import invalidate_list_cache
     from wholesaleApp.views.security_helpers import has_feature_access, log_activity
 
     if not has_feature_access(request.user, 'sales_return_delete'):
@@ -1677,6 +1678,12 @@ def sales_return_delete(request, pk):
         return redirect('sales_return_list')
     if note.gst_adjustment_allowed or note.is_adjusted or note.adjusted_invoice_id:
         messages.error(request, "A GST-adjustable or already-adjusted Credit Note cannot be deleted. Use the documented corrective/contra process.")
+        return redirect('sales_return_list')
+    if note.items.filter(stock_disposition='SALEABLE').exists():
+        messages.error(
+            request,
+            "This Credit Note includes returned stock already posted to saleable inventory. Use a documented corrective/contra entry instead of deleting it."
+        )
         return redirect('sales_return_list')
 
     customer = note.customer
