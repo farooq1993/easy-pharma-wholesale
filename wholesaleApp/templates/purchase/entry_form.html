@@ -2205,12 +2205,29 @@
                 }
                 showToast(`Supplier "${data.name}" added successfully!`, "success");
                 document.getElementById("invoiceNumber").focus();
+            } else if (data.status === "duplicate" && data.id) {
+                // Reuse the existing supplier instead of attempting a second insert.
+                const existing = supplierList.find(item => String(item.id) === String(data.id));
+                if (!existing) {
+                    supplierList.push({
+                        id: data.id,
+                        name: data.name,
+                        state_code: data.state_code || stateCode,
+                        is_out_state: Boolean(data.is_out_state)
+                    });
+                }
+                document.getElementById("supplierSelect").value = data.id;
+                document.getElementById("supplierSearch").value = data.name;
+                const modal = getBSModal('addSupplierModal');
+                if (modal) modal.hide();
+                showToast(data.message || "Existing supplier selected.", "info");
+                document.getElementById("invoiceNumber").focus();
             } else {
                 showToast(data.message || "Error adding supplier.", "danger");
             }
         })
-        .catch(() => {
-            showToast("Failed to save supplier.", "danger");
+        .catch(async (error) => {
+            showToast("Failed to save supplier. Please check the mobile number and try again.", "danger");
         });
     });
 
