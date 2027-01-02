@@ -1,79 +1,48 @@
 {% extends 'includes/base.html' %}
-
 {% block title %}Purchase Orders{% endblock %}
 {% block page_title %}Purchase Orders{% endblock %}
-
 {% block content %}
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4>All Placed Purchase Orders ({{ orders.count }})</h4>
-    <a href="{% url 'po_create' %}" class="btn btn-primary">
-        <i class="bi bi-plus-circle"></i> Create Purchase Order
-    </a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h4 class="mb-1">Purchase Orders</h4><div class="text-muted small">Plan supplier replenishment and track order progress.</div></div>
+    <a href="{% url 'po_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Create Purchase Order</a>
 </div>
 
-<div class="card shadow-sm">
-    <div class="card-body p-0">
-        <table class="table table-hover mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>PO Number</th>
-                    <th>Supplier</th>
-                    <th>PO Date</th>
-                    <th>Status</th>
-                    <th>Net Amount</th>
-                    <th>Created By</th>
-                    <th class="text-center" style="width: 25%;">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for order in orders %}
-                <tr>
-                    <td><strong>{{ order.po_number }}</strong></td>
-                    <td>{{ order.supplier.name }}</td>
-                    <td>{{ order.po_date }}</td>
-                    <td>
-                        {% if order.status == 'Completed' %}
-                            <span class="badge bg-success">Completed</span>
-                        {% elif order.status == 'Sent' %}
-                            <span class="badge bg-primary">Sent</span>
-                        {% elif order.status == 'Cancelled' %}
-                            <span class="badge bg-danger">Cancelled</span>
-                        {% else %}
-                            <span class="badge bg-secondary">Draft</span>
-                        {% endif %}
-                    </td>
-                    <td class="fw-bold">₹{{ order.net_amount|floatformat:2 }}</td>
-                    <td>{{ order.created_by.username|default:"-" }}</td>
-                    <td class="text-center">
-                        <div class="d-flex justify-content-center gap-1">
-                            {% if order.supplier.email %}
-                            <a href="{% url 'po_email_send' order.id %}" class="btn btn-sm btn-outline-primary rounded-pill px-2.5" title="Email PO">
-                                <i class="bi bi-envelope-fill"></i> Email
-                            </a>
-                            {% else %}
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1" style="font-size: 10px;" title="No Email Address">
-                                <i class="bi bi-envelope"></i> No Email
-                            </span>
-                            {% endif %}
-                            
-                            <a href="{{ order.whatsapp_url }}" target="_blank" class="btn btn-sm btn-outline-success rounded-pill px-2.5" title="Send WhatsApp">
-                                <i class="bi bi-whatsapp"></i> WhatsApp
-                            </a>
-                        </div>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center py-5 text-muted">
-                        <i class="bi bi-cart fs-2 d-block mb-2"></i>
-                        No purchase orders placed yet. Click "Create Purchase Order" to get started.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">All Orders</div><div class="fs-4 fw-bold">{{ summary.total|default:0 }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Draft</div><div class="fs-4 fw-bold text-secondary">{{ summary.draft|default:0 }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Sent</div><div class="fs-4 fw-bold text-primary">{{ summary.sent|default:0 }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Completed</div><div class="fs-4 fw-bold text-success">{{ summary.completed|default:0 }}</div></div></div></div>
+    <div class="col-12 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Open Order Value</div><div class="fs-4 fw-bold">₹{{ summary.value|default:0|floatformat:2 }}</div></div></div></div>
+</div>
+
+<form method="get" class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5"><label class="form-label small fw-semibold">Search</label><input class="form-control" name="q" value="{{ q }}" placeholder="PO number, supplier or medicine"></div>
+        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Supplier</label><select class="form-select" name="supplier"><option value="">All suppliers</option>{% for supplier in suppliers %}<option value="{{ supplier.id }}" {% if supplier_filter == supplier.id|stringformat:"s" %}selected{% endif %}>{{ supplier.name }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Status</label><select class="form-select" name="status"><option value="">All statuses</option>{% for value,label in "Draft,Sent,Completed,Cancelled"|make_list %}{% endfor %}<option value="Draft" {% if status_filter == 'Draft' %}selected{% endif %}>Draft</option><option value="Sent" {% if status_filter == 'Sent' %}selected{% endif %}>Sent</option><option value="Completed" {% if status_filter == 'Completed' %}selected{% endif %}>Completed</option><option value="Cancelled" {% if status_filter == 'Cancelled' %}selected{% endif %}>Cancelled</option></select></div>
+        <div class="col-12 col-md-2 d-flex gap-2"><button class="btn btn-primary flex-fill">Filter</button><a class="btn btn-outline-secondary" href="{% url 'po_list' %}">Reset</a></div>
     </div>
-</div>
+</form>
 
+<div class="card"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>PO Number / Date</th><th>Supplier</th><th>Items</th><th>Status</th><th class="text-end">Expected Value</th><th>Created By</th><th class="text-end">Actions</th></tr></thead>
+<tbody>
+{% for order in orders %}
+<tr>
+<td><div class="fw-semibold">{{ order.po_number }}</div><small class="text-muted">{{ order.po_date|date:"d M Y" }}</small></td>
+<td>{{ order.supplier.name }}</td>
+<td><span class="badge bg-light text-dark border">{{ order.item_count }} item(s)</span></td>
+<td>{% if order.status == 'Completed' %}<span class="badge bg-success">Completed</span>{% elif order.status == 'Sent' %}<span class="badge bg-primary">Sent</span>{% elif order.status == 'Cancelled' %}<span class="badge bg-danger">Cancelled</span>{% else %}<span class="badge bg-secondary">Draft</span>{% endif %}</td>
+<td class="text-end fw-semibold">₹{{ order.net_amount|floatformat:2 }}</td>
+<td>{{ order.created_by.username|default:"-" }}</td>
+<td><div class="d-flex justify-content-end flex-wrap gap-1">
+{% if order.supplier.email %}<a href="{% url 'po_email_send' order.id %}" class="btn btn-sm btn-outline-primary" title="Email PO"><i class="bi bi-envelope"></i></a>{% endif %}
+{% if order.whatsapp_url %}<a href="{{ order.whatsapp_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="WhatsApp PO"><i class="bi bi-whatsapp"></i></a>{% endif %}
+</div></td>
+</tr>
+{% empty %}<tr><td colspan="7" class="text-center py-5"><i class="bi bi-clipboard2-x fs-2 text-muted d-block mb-2"></i><strong>No purchase orders found</strong><div class="small text-muted">Try changing filters or create a new purchase order.</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% if page_obj.has_other_pages %}<div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2"><small class="text-muted">Page {{ page_obj.number }} of {{ paginator.num_pages }}</small><div class="btn-group btn-group-sm">{% if page_obj.has_previous %}<a class="btn btn-outline-secondary" href="?q={{ q|urlencode }}&status={{ status_filter|urlencode }}&supplier={{ supplier_filter|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-outline-secondary" href="?q={{ q|urlencode }}&status={{ status_filter|urlencode }}&supplier={{ supplier_filter|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}</div></div>{% endif %}
+</div>
 {% endblock %}
