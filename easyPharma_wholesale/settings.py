@@ -30,6 +30,8 @@ if dotenv_path.exists():
 
 # SECURITY WARNING: keep the secret key used in production secret!
 IS_VERCEL = os.environ.get('VERCEL') == '1'
+# Keep the database environment flag explicit: Vercel = production, local = development.
+IS_PRODUCTION = IS_VERCEL
 configured_secret_key = os.environ.get('DJANGO_SECRET_KEY')
 if IS_VERCEL and not configured_secret_key:
     raise ImproperlyConfigured('DJANGO_SECRET_KEY must be set on Vercel.')
