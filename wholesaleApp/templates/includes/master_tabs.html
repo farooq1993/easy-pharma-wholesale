@@ -1,0 +1,6 @@
+<nav class="sx-tabs d-print-none" aria-label="Masters">
+    {% with page=request.resolver_match.url_name %}
+    {% if 'product_view' in user_perms %}<a href="{% url 'product_list' %}" class="{% if page == 'product_list' or page == 'product_create' or page == 'product_edit' %}active{% endif %}"><i class="bi bi-capsule me-1"></i>Product Master</a>{% endif %}
+    {% if 'customer_view' in user_perms %}<a href="{% url 'customer_list' %}" class="{% if page == 'customer_list' or page == 'createcustomer' or page == 'customer_edit' %}active{% endif %}"><i class="bi bi-people me-1"></i>Customer Master</a>{% endif %}
+    {% endwith %}
+</nav>

@@ -222,75 +222,71 @@
         .product-editor-actions > .d-flex { grid-template-columns: 1fr; }
     }
 
+
+    /* Compact layout: more fields per screen, Save always in reach */
+    .product-editor-card { overflow: visible; box-shadow: 0 1px 3px rgba(15,23,42,.06); border-radius: 14px; }
+    .product-editor-body { padding: 1rem 1.25rem; }
+    .product-entry-tip { margin-bottom: .75rem; padding: .45rem .75rem; }
+    .product-section { margin-bottom: .75rem; padding-bottom: .75rem; }
+    .product-section-heading { margin-bottom: .6rem; }
+    .product-section-icon { width: 26px; height: 26px; }
+    .product-field .form-control, .product-field .form-select { min-height: 38px; }
+    .product-field label { margin-bottom: .25rem; }
+    .product-field .form-text { margin-top: .2rem; font-size: .72rem; }
+    .product-quick-add kbd { display: none; }
+    .product-editor-actions { bottom: 0; margin: .75rem -1.25rem -1rem; padding: .6rem 1.25rem; border-radius: 0 0 14px 14px; border-width: 1px 0 0; }
+    .product-editor-actions .btn { min-height: 38px; }
+    @media (max-width: 767.98px) {
+        .product-editor-body { padding: .8rem; }
+        .product-editor-actions { margin: .75rem -.8rem -.8rem; padding: .6rem .8rem; bottom: 0; }
+        .product-field .form-control, .product-field .form-select { min-height: 46px; font-size: 16px; }
+    }
 </style>
 
+{% include 'sale/_ui.html' %}
+{% include 'includes/master_tabs.html' %}
 <div class="product-editor">
-    <header class="product-editor-hero">
+    <div class="sx-head">
         <div>
-            <div class="product-editor-kicker">{{ industry|default:"pharma"|title }} item master</div>
-            <h1 class="product-editor-title">{{ page_title }}</h1>
-            <p class="product-editor-subtitle">Maintain product identity, classification and inventory settings in one place.</p>
+            <h5>{{ page_title }}</h5>
+            <p>Fields marked <span class="text-danger">*</span> are required<span class="d-none d-md-inline"> · <kbd>Enter</kbd> next field · <kbd>Ctrl+Alt+C</kbd> new company · <kbd>Ctrl+Alt+T</kbd> new type</span></p>
         </div>
-        <span class="product-editor-status"><i class="bi bi-shield-check"></i> Catalog details</span>
-    </header>
+        <a href="{% url 'product_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
+    </div>
 
     <section class="product-editor-card">
-        <div class="product-editor-toolbar">
-            <div class="d-flex align-items-center gap-2">
-                <span class="product-section-icon"><i class="bi bi-capsule"></i></span>
-                <div>
-                    <div class="fw-bold">{{ page_title }}</div>
-                    <div class="text-muted small">Fields marked <span class="text-danger">*</span> are required</div>
-                </div>
-            </div>
-            <span class="text-muted small d-none d-sm-inline"><i class="bi bi-lightning-charge text-warning me-1"></i>Fast entry enabled</span>
-        </div>
-
         <div class="product-editor-body">
             <form method="POST" id="productForm" data-enter-navigation>
                 {% csrf_token %}
 
-                <div class="product-entry-tip">
-                    <i class="bi bi-lightning-charge-fill"></i>
-                    <div>
-                        <strong class="text-dark">Quick entry</strong>
-                        <span class="d-block d-sm-inline">Press <kbd>Enter</kbd> to move to the next field. Shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> Company, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> Product Type.</span>
-                    </div>
-                </div>
-
                 <section class="product-section">
                     <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-card-text"></i></span>Product identity</h2>
                     <div class="row g-3">
-                        <div class="col-md-6 product-field">
+                        <div class="col-lg-8 product-field">
                             <label for="productName">{% if is_pharma %}Brand Name / Medicine Name{% else %}Item / Product Name{% endif %} <span class="text-danger">*</span></label>
                             <input type="text" id="productName" name="name" class="form-control" value="{{ product.name|default:'' }}" placeholder="{% if is_pharma %}e.g., Crocin 650mg, Augmentin 625 Duo{% else %}Enter product or item name{% endif %}" required>
                         </div>
-                        <div class="col-md-6 product-field">
+                        <div class="col-lg-4 product-field">
                             <label for="packSize">{% if is_pharma %}Packaging / Pack Size{% else %}Pack / Unit Description{% endif %} <span class="text-danger">*</span></label>
-                            <input type="text" id="packSize" name="pack_size" class="form-control" value="{{ product.pack_size|default:'' }}" placeholder="{% if is_pharma %}e.g., 10 Tab, 100ml Bottle, 1 Vial{% else %}e.g., 1 Box, 12 Pieces, 500g Pack{% endif %}" required>
-                            <div class="form-text">Enter the sale pack configuration, such as 10 tablets per strip.</div>
+                            <input title="Enter the sale pack configuration, such as 10 tablets per strip." type="text" id="packSize" name="pack_size" class="form-control" value="{{ product.pack_size|default:'' }}" placeholder="{% if is_pharma %}e.g., 10 Tab, 100ml Bottle, 1 Vial{% else %}e.g., 1 Box, 12 Pieces, 500g Pack{% endif %}" required>
                         </div>
                     </div>
-                    <div class="row g-3 mt-1">
-                        <div class="col-md-3 product-field">
+                    <div class="row g-2 mt-0">
+                        <div class="col-6 col-md-3 product-field">
                             <label for="unitsPerStrip">{% if is_pharma %}Units per Strip / Pack{% else %}Units per Pack{% endif %}</label>
-                            <input type="number" id="unitsPerStrip" name="units_per_strip" class="form-control" value="{{ product.units_per_strip|default:1 }}" min="1" step="1" required>
-                            <div class="form-text">Example: 10 capsules in 1 strip. Use 1 for bottles/vials.</div>
+                            <input title="Example: 10 capsules in 1 strip. Use 1 for bottles/vials." type="number" id="unitsPerStrip" name="units_per_strip" class="form-control" value="{{ product.units_per_strip|default:1 }}" min="1" step="1" required>
                         </div>
-                        <div class="col-md-3 product-field">
+                        <div class="col-6 col-md-3 product-field">
                             <label for="stripsPerBox">Strips / Packs per Box</label>
-                            <input type="number" id="stripsPerBox" name="strips_per_box" class="form-control" value="{{ product.strips_per_box|default:1 }}" min="1" step="1" required>
-                            <div class="form-text">Example: 10 strips in 1 box. Use 1 if no box packing.</div>
+                            <input title="Example: 10 strips in 1 box. Use 1 if no box packing." type="number" id="stripsPerBox" name="strips_per_box" class="form-control" value="{{ product.strips_per_box|default:1 }}" min="1" step="1" required>
                         </div>
-                        <div class="col-md-3 product-field">
+                        <div class="col-6 col-md-3 product-field">
                             <label for="schemeQty">Scheme: Billed Quantity</label>
-                            <input type="number" id="schemeQty" name="scheme_qty" class="form-control" value="{{ product.scheme_qty|default:0 }}" min="0" step="1">
-                            <div class="form-text">Example: Buy 10 packs.</div>
+                            <input title="Example: Buy 10 packs." type="number" id="schemeQty" name="scheme_qty" class="form-control" value="{{ product.scheme_qty|default:0 }}" min="0" step="1">
                         </div>
-                        <div class="col-md-3 product-field">
+                        <div class="col-6 col-md-3 product-field">
                             <label for="schemeFree">Scheme: Free Quantity</label>
-                            <input type="number" id="schemeFree" name="scheme_free" class="form-control" value="{{ product.scheme_free|default:0 }}" min="0" step="1">
-                            <div class="form-text">Example: Get 1 pack free.</div>
+                            <input title="Example: Get 1 pack free." type="number" id="schemeFree" name="scheme_free" class="form-control" value="{{ product.scheme_free|default:0 }}" min="0" step="1">
                         </div>
                     </div>
                 </section>
@@ -344,20 +340,20 @@
                 </section>
 
                 <section class="product-section">
-                    <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-receipt"></i></span>Tax &amp; compliance</h2>
+                    <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-receipt"></i></span>Tax, compliance &amp; stock</h2>
                     <div class="row g-3">
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
                             <label for="hsnCode">HSN Code</label>
                             <input type="text" id="hsnCode" name="hsn_code" class="form-control" value="{{ product.hsn_code|default:'' }}" placeholder="e.g., 3004">
                         </div>
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="mb-0" for="taxSlabSelect">GST Tax Slab <span class="text-danger">*</span></label>
                                 <button type="button" class="product-quick-add btn btn-link" data-bs-toggle="modal" data-bs-target="#quickTaxModal" title="Add new GST slab in Tax Master">
                                     <i class="bi bi-plus-circle"></i> New Slab
                                 </button>
                             </div>
-                            <select name="tax_slab" id="taxSlabSelect" class="form-select" required>
+                            <select title="GST rates are managed from your Tax Master." name="tax_slab" id="taxSlabSelect" class="form-select" required>
                                 <option value="">Select GST Rate Slab</option>
                                 {% for tax in tax_slabs %}
                                 <option value="{{ tax.id }}" data-rate="{{ tax.rate }}" {% if product %}{% if product.tax_slab_id == tax.id or not product.tax_slab_id and product.gst_rate == tax.rate %}selected{% endif %}{% elif tax.is_default %}selected{% endif %}>{{ tax.name }} ({{ tax.rate }}%)</option>
@@ -365,36 +361,29 @@
                                 <option value="" selected>12% (Standard Pharma)</option>
                                 {% endfor %}
                             </select>
-                            <div class="form-text">GST rates are managed from your Tax Master.</div>
                         </div>
-                        <div class="col-md-4 product-field">
+                        <div class="col-md-3 product-field">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="mb-0" for="scheduleSelect">Drug Schedule (Rx Classification)</label>
+                                <label class="mb-0" for="scheduleSelect">Drug Schedule (Rx)</label>
                                 <button type="button" class="product-quick-add btn btn-link" data-bs-toggle="modal" data-bs-target="#quickScheduleModal" title="Add new Schedule in Schedule Master">
                                     <i class="bi bi-plus-circle"></i> New Schedule
                                 </button>
                             </div>
-                            <select name="schedule" id="scheduleSelect" class="form-select">
+                            <select title="Prescription classification and statutory warning." name="schedule" id="scheduleSelect" class="form-select">
                                 <option value="">Select Drug Schedule (Optional)</option>
                                 {% for s in schedules %}
                                 <option value="{{ s.id }}" {% if product.schedule_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.code }}) {% if s.requires_prescription %}[Rx]{% else %}[OTC]{% endif %}</option>
                                 {% endfor %}
                             </select>
-                            <div class="form-text">Prescription classification and statutory warning.</div>
+                        </div>
+                        <div class="col-md-3 product-field">
+                            <label for="minStock">Min Stock Alert <span class="text-danger">*</span></label>
+                            <input title="Get a low-stock warning when inventory drops below this level." type="number" id="minStock" name="min_stock" class="form-control" value="{{ product.min_stock|default:10 }}" min="0" required>
                         </div>
                     </div>
                 </section>
 
-                <section class="product-section">
-                    <h2 class="product-section-heading"><span class="product-section-icon"><i class="bi bi-boxes"></i></span>Inventory controls</h2>
-                    <div class="row g-3">
-                        <div class="col-md-4 product-field">
-                            <label for="minStock">Minimum Stock Alert Level <span class="text-danger">*</span></label>
-                            <input type="number" id="minStock" name="min_stock" class="form-control" value="{{ product.min_stock|default:10 }}" min="0" required>
-                            <div class="form-text">Get a low-stock warning when inventory drops below this level.</div>
-                        </div>
-                    </div>
-                </section>
+
 
                 {% if custom_attributes %}
                 <section class="product-section">

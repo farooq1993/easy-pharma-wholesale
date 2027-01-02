@@ -4,100 +4,91 @@
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
+{% include 'sale/_ui.html' %}
+{% include 'includes/master_tabs.html' %}
 <style>
-@media(max-width:767.98px){
-  .master-form-card{border-radius:12px!important}
-  .master-form-card .card-body{padding:1rem!important}
-  .master-form-card .card-header{padding:.85rem 1rem!important}
-  .master-form-card .row.g-4{--bs-gutter-y:1rem}
-  .master-form-card .form-control,.master-form-card .form-select{min-height:44px;font-size:16px}
-  .master-form-actions{position:sticky;bottom:.35rem;z-index:4;display:flex;gap:.5rem;padding:.65rem;background:rgba(255,255,255,.96);border:1px solid #e5eaf1;border-radius:12px;box-shadow:0 5px 20px rgba(15,23,42,.1)}
-  .master-form-actions .btn{flex:1;min-height:44px;padding-inline:.65rem}
-  .master-list-header{align-items:stretch!important}
-  .master-list-header>.btn,.master-list-header>a{width:100%}
-  .master-responsive-table{min-width:0}
-  .master-responsive-table thead{display:none}
-  .master-responsive-table,.master-responsive-table tbody,.master-responsive-table tr,.master-responsive-table td{display:block;width:100%}
-  .master-responsive-table tbody{padding:.55rem}
-  .master-responsive-table tbody tr{margin-bottom:.65rem;padding:.4rem .7rem;border:1px solid #e5eaf1;border-radius:11px;background:#fff}
-  .master-responsive-table tbody td{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;padding:.45rem 0!important;border:0;border-bottom:1px solid #f0f2f5;text-align:right;overflow-wrap:anywhere}
-  .master-responsive-table tbody td:last-child{border:0;justify-content:flex-end}
-  .master-responsive-table .master-mobile-label{display:inline-block;flex:0 0 38%;text-align:left;color:#64748b;font-size:.7rem;font-weight:700;text-transform:uppercase}
-  .master-responsive-table tbody td:first-child{display:block;text-align:left}
-  .master-responsive-table tbody td:first-child .master-mobile-label,.master-responsive-table tbody td:last-child .master-mobile-label{display:none}
-  .master-list-card .card-header{align-items:flex-start!important;flex-wrap:wrap;gap:.65rem}
-  .master-list-card .card-header .btn{width:100%}
+.cf-page { max-width: 1180px; margin: 0 auto; }
+.cf-page .cf-card { padding: 1rem 1.25rem; }
+.cf-section { margin: 0 0 .9rem; padding: 0 0 .9rem; border-bottom: 1px solid #edf1f6; }
+.cf-section:last-of-type { border-bottom: 0; margin-bottom: 0; }
+.cf-section legend { float: none; font-size: .9rem; font-weight: 700; margin-bottom: .5rem; }
+.cf-section legend i { color: #2563eb; margin-right: .45rem; }
+.cf-section .form-label { font-size: .8rem; font-weight: 700; color: #475569; margin-bottom: .2rem; }
+.cf-actions { position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: flex-end; gap: .5rem; margin: 0 -1.25rem -1rem; padding: .6rem 1.25rem; background: #fff; border-top: 1px solid #e2e8f0; border-radius: 0 0 14px 14px; }
+@media (max-width: 767.98px) {
+  .cf-section .form-control, .cf-section .form-select { min-height: 44px; font-size: 16px; }
+  .cf-actions .btn { flex: 1; min-height: 44px; }
 }
 </style>
 
-<div class="row justify-content-center">
-    <div class="col-lg-10">
-        <div class="card shadow-sm border-0 rounded-4 master-form-card">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3 border-bottom-0">
-                <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-person-plus text-primary me-2"></i>{{ page_title }}</h5>
-                <a href="{% url 'customer_list' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-                    <i class="bi bi-arrow-left"></i> Back to List
-                </a>
-            </div>
-            <div class="card-body p-4 pt-0">
+<div class="cf-page">
+    <div class="sx-head">
+        <div>
+            <h5>{{ page_title }}</h5>
+            <p>Fields marked <span class="text-danger">*</span> are required</p>
+        </div>
+        <a href="{% url 'customer_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
+    </div>
+    <div class="sx-card cf-card">
                 <form method="POST" id="customerForm">
                     {% csrf_token %}
-                    
-                    <div class="row g-4">
-                        <!-- Basic Info -->
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Customer Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" class="form-control" value="{{ customer.name|default:'' }}" required placeholder="e.g. Life Care Chemist">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Customer Type <span class="text-danger">*</span></label>
-                            <select name="customer_type" class="form-select" required>
+
+                    <fieldset class="cf-section">
+                        <legend><i class="bi bi-person"></i>Basic details</legend>
+                        <div class="row g-2">
+                            <div class="col-md-6 col-lg-4">
+                                <label class="form-label">Customer Name <span class="text-danger">*</span></label>
+                                <input type="text" name="name" class="form-control" value="{{ customer.name|default:'' }}" required placeholder="e.g. Life Care Chemist">
+                            </div>
+                            <div class="col-md-6 col-lg-2">
+                                <label class="form-label">Customer Type <span class="text-danger">*</span></label>
+                                <select name="customer_type" class="form-select" required>
                                 <option value="Retailer" {% if customer.customer_type == 'Retailer' or not customer %}selected{% endif %}>Retailer / Chemist</option>
                                 <option value="Wholesaler" {% if customer.customer_type == 'Wholesaler' %}selected{% endif %}>Wholesaler / Sub-distributor</option>
                             </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Mobile <span class="text-danger">*</span></label>
-                            <input type="text" name="mobile" class="form-control" value="{{ customer.mobile|default:'' }}" required placeholder="10-digit mobile number">
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">Alternate Mobile</label>
-                            <input type="text" name="alternate_mobile" class="form-control" value="{{ customer.alternate_mobile|default:'' }}">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">Email</label>
-                            <input type="email" name="email" class="form-control" value="{{ customer.email|default:'' }}">
-                        </div>
-
-                        <!-- GST & DL -->
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">GSTIN</label>
-                            <input type="text" name="gstin" class="form-control" value="{{ customer.gstin|default:'' }}" placeholder="15-digit GSTIN">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">DL Number 20 <span class="text-danger">*</span></label>
-                            <input type="text" name="dl_number_1" class="form-control" value="{{ customer.dl_number_1|default:'' }}" required maxlength="100" placeholder="e.g. 20B/12345">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">DL Number 21</label>
-                            <input type="text" name="dl_number_2" class="form-control" value="{{ customer.dl_number_2|default:'' }}" maxlength="100" placeholder="e.g. 21B/12345">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">DL Number 20C</label>
-                            <input type="text" name="dl_number_3" class="form-control" value="{{ customer.dl_number_3|default:'' }}" maxlength="100" placeholder="e.g. 20C/12345">
-                        </div>
-
-                        <!-- Area, Subarea & City from Master -->
-                        <div class="col-md-4">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label text-muted small fw-bold mb-0">Area / City Master <span class="text-danger">*</span></label>
-                                <button type="button" class="btn btn-link p-0 text-primary small text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#quickAreaModal" title="Shortcut: Alt+A">
-                                    <i class="bi bi-plus-circle"></i> New Area <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.68rem;">Alt+A</span>
-                                </button>
                             </div>
-                            <div class="input-group">
-                                <select name="area" id="areaSelect" class="form-select" required onchange="onAreaChange(this)">
+                            <div class="col-6 col-lg-2">
+                                <label class="form-label">Mobile <span class="text-danger">*</span></label>
+                                <input type="text" name="mobile" class="form-control" value="{{ customer.mobile|default:'' }}" required placeholder="10-digit mobile number">
+                            </div>
+                            <div class="col-6 col-lg-2">
+                                <label class="form-label">Alternate Mobile</label>
+                                <input type="text" name="alternate_mobile" class="form-control" value="{{ customer.alternate_mobile|default:'' }}">
+                            </div>
+                            <div class="col-md-12 col-lg-2">
+                                <label class="form-label">Email</label>
+                                <input type="email" name="email" class="form-control" value="{{ customer.email|default:'' }}">
+                            </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="cf-section">
+                        <legend><i class="bi bi-file-earmark-text"></i>Drug licence &amp; GST</legend>
+                        <div class="row g-2">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label">DL Number 20 <span class="text-danger">*</span></label>
+                                <input type="text" name="dl_number_1" class="form-control" value="{{ customer.dl_number_1|default:'' }}" required maxlength="100" placeholder="e.g. 20B/12345">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label">DL Number 21</label>
+                                <input type="text" name="dl_number_2" class="form-control" value="{{ customer.dl_number_2|default:'' }}" maxlength="100" placeholder="e.g. 21B/12345">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label">DL Number 20C</label>
+                                <input type="text" name="dl_number_3" class="form-control" value="{{ customer.dl_number_3|default:'' }}" maxlength="100" placeholder="e.g. 20C/12345">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label">GSTIN</label>
+                                <input type="text" name="gstin" class="form-control" value="{{ customer.gstin|default:'' }}" placeholder="15-digit GSTIN">
+                            </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="cf-section">
+                        <legend><i class="bi bi-geo-alt"></i>Address</legend>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label" for="areaSelect">Area / City Master <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <select name="area" id="areaSelect" class="form-select" required onchange="onAreaChange(this)">
                                     <option value="" data-city="">Select Area / City</option>
                                     {% for a in areas %}
                                     <option value="{{ a.id }}" data-city="{{ a.city }}" data-code="{{ a.code|default:'' }}" {% if customer.area_id == a.id %}selected{% endif %}>
@@ -105,21 +96,13 @@
                                     </option>
                                     {% endfor %}
                                 </select>
-                                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickAreaModal" title="Add Area/City (Alt+A)">
-                                    <i class="bi bi-plus-lg"></i>
-                                </button>
+                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickAreaModal" title="Add Area/City (Alt+A)" aria-label="Add Area/City (Alt+A)"><i class="bi bi-plus-lg"></i></button>
+                                </div>
                             </div>
-                        </div>
-
-                        <div class="col-md-4">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label text-muted small fw-bold mb-0">Subarea / Locality</label>
-                                <button type="button" class="btn btn-link p-0 text-primary small text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#quickSubareaModal" title="Shortcut: Alt+S">
-                                    <i class="bi bi-plus-circle"></i> New Subarea
-                                </button>
-                            </div>
-                            <div class="input-group">
-                                <select name="subarea" id="subareaSelect" class="form-select">
+                            <div class="col-md-4">
+                                <label class="form-label" for="subareaSelect">Subarea / Locality</label>
+                                <div class="input-group">
+                                    <select name="subarea" id="subareaSelect" class="form-select">
                                     <option value="">Select Subarea / Locality</option>
                                     {% for sub in subareas %}
                                     <option value="{{ sub.id }}" data-area-id="{{ sub.area_id }}" {% if customer.subarea_id == sub.id %}selected{% endif %}>
@@ -127,46 +110,42 @@
                                     </option>
                                     {% endfor %}
                                 </select>
-                                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickSubareaModal" title="Add Subarea">
-                                    <i class="bi bi-plus-lg"></i>
-                                </button>
+                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickSubareaModal" title="Add Subarea (Alt+S)" aria-label="Add Subarea (Alt+S)"><i class="bi bi-plus-lg"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">City Name</label>
+                                <input type="text" name="city" class="form-control" value="{{ customer.city|default:'' }}" id="cityInput" placeholder="City name">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Full Address</label>
+                                <textarea name="address" class="form-control" rows="2" placeholder="Shop / Building Address, Landmark, etc.">{{ customer.address|default:'' }}</textarea>
                             </div>
                         </div>
+                    </fieldset>
+                    <fieldset class="cf-section">
+                        <legend><i class="bi bi-wallet2"></i>Credit &amp; balance</legend>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label">Opening Balance (₹)</label>
+                                <input type="number" name="opening_balance" class="form-control" value="{{ customer.opening_balance|default:0 }}" step="0.01">
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label">Credit Limit (₹)</label>
+                                <input type="number" name="credit_limit" class="form-control" value="{{ customer.credit_limit|default:0 }}" step="0.01">
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label">Credit Days</label>
+                                <input type="number" name="credit_days" class="form-control" value="{{ customer.credit_days|default:0 }}">
+                            </div>
+                        </div>
+                    </fieldset>
 
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold mb-1">City Name</label>
-                            <input type="text" name="city" id="cityInput" class="form-control" value="{{ customer.city|default:'' }}" placeholder="City name">
-                        </div>
-
-                        <div class="col-12">
-                            <label class="form-label text-muted small fw-bold">Full Address</label>
-                            <textarea name="address" class="form-control" rows="2" placeholder="Shop / Building Address, Landmark, etc.">{{ customer.address|default:'' }}</textarea>
-                        </div>
-
-                        <!-- Financial Info -->
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Opening Balance (₹)</label>
-                            <input type="number" step="0.01" name="opening_balance" class="form-control" value="{{ customer.opening_balance|default:0 }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Credit Limit (₹)</label>
-                            <input type="number" step="0.01" name="credit_limit" class="form-control" value="{{ customer.credit_limit|default:0 }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label text-muted small fw-bold">Credit Days</label>
-                            <input type="number" name="credit_days" class="form-control" value="{{ customer.credit_days|default:0 }}">
-                        </div>
-                    </div>
-                    
-                    <div class="mt-4 pt-3 border-top d-flex gap-2">
-                        <button type="submit" class="btn btn-primary btn-lg px-5 rounded-pill shadow-sm" style="background-color: #0f766e; border-color: #0f766e;">
-                            <i class="bi bi-check-circle me-1"></i> Save Customer
-                        </button>
-                        <a href="{% url 'customer_list' %}" class="btn btn-outline-secondary btn-lg px-4 rounded-pill">Cancel</a>
+                    <div class="cf-actions">
+                        <a href="{% url 'customer_list' %}" class="btn btn-light border px-4">Cancel</a>
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold"><i class="bi bi-check2-circle me-1"></i>{% if customer %}Update Customer{% else %}Save Customer{% endif %}</button>
                     </div>
                 </form>
-            </div>
-        </div>
     </div>
 </div>
 

@@ -1,161 +1,81 @@
 {% extends 'includes/base.html' %}
-{% load static %}
 
 {% block title %}Product Master{% endblock %}
-{% block page_title %}Product Master (Item Catalog){% endblock %}
+{% block page_title %}Product Master{% endblock %}
 
 {% block content %}
-<style>
-.master-responsive-table { min-width: 900px; }
-.master-mobile-label { display: none; }
-@media (max-width: 767.98px) {
- .master-responsive-table { min-width: 0; }
- .master-responsive-table thead { display:none; }
- .master-responsive-table, .master-responsive-table tbody, .master-responsive-table tr, .master-responsive-table td { display:block; width:100%; }
- .master-responsive-table tbody { padding:.65rem; }
- .master-responsive-table tbody tr { margin-bottom:.7rem; padding:.45rem .75rem; border:1px solid #e5eaf1; border-radius:12px; background:#fff; box-shadow:0 2px 8px rgba(15,23,42,.04); }
- .master-responsive-table tbody td { display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem; padding:.48rem 0 !important; border:0; border-bottom:1px solid #f0f2f5; text-align:right; overflow-wrap:anywhere; }
- .master-responsive-table tbody td:last-child { border-bottom:0; justify-content:flex-end; }
- .master-responsive-table .master-mobile-label { display:inline-block; flex:0 0 38%; color:#64748b; font-size:.72rem; font-weight:700; text-align:left; text-transform:uppercase; }
- .master-responsive-table tbody td:first-child { display:block; text-align:left; }
- .master-responsive-table tbody td:first-child .master-mobile-label, .master-responsive-table tbody td:last-child .master-mobile-label { display:none; }
- .master-responsive-table .btn { min-width:38px; min-height:36px; }
-}
-</style>
+{% include 'sale/_ui.html' %}
+{% include 'includes/master_tabs.html' %}
 
-<!-- Header & Quick Actions -->
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+<div class="sx-head">
     <div>
-        <h4 class="fw-bold mb-1 text-dark">
-            <i class="bi bi-box-seam-fill text-primary me-2"></i> Product Master (Catalog)
-        </h4>
-        <span class="text-muted small">Total <strong>{{ total_count }}</strong> item(s) in {{ industry|default:"pharma"|title }} catalog</span>
+        <h5>Product Catalog</h5>
+        <p><strong>{{ total_count }}</strong> item(s) in {{ industry|default:"pharma"|title }} catalog</p>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'product_create' %}" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
-            <i class="bi bi-plus-circle-fill me-1"></i> Add New Product Item
-        </a>
-    </div>
+    <a href="{% url 'product_create' %}" class="btn btn-primary rounded-3 px-3 fw-semibold"><i class="bi bi-plus-lg me-1"></i> Add New Product</a>
 </div>
 
-<!-- Search & Filtering Bar -->
-<div class="card border-0 shadow-sm rounded-4 mb-4 bg-white">
-    <div class="card-body p-3 p-md-4">
-        <form method="GET" action="{% url 'product_list' %}" class="row g-2 align-items-end" id="productFilterForm">
-            <input type="hidden" name="per_page" value="{{ per_page }}">
-
-            <!-- Live Search -->
-            <div class="col-12 col-md-5">
-                <label class="form-label text-muted small fw-bold mb-1">SEARCH PRODUCT</label>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="q" value="{{ q }}" class="form-control billing-input border-start-0" placeholder="Brand Name, Packing, HSN code...">
-                </div>
-            </div>
-
-            <!-- Company Filter -->
-            <div class="col-6 col-md-3">
-                <label class="form-label text-muted small fw-bold mb-1">COMPANY</label>
-                <select name="company" class="form-select form-select-sm billing-input">
-                    <option value="">All Companies</option>
-                    {% for c in filter_companies %}
-                        <option value="{{ c.id }}" {% if company_id == c.id|stringformat:"i" %}selected{% endif %}>{{ c.name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Product Type Filter -->
-            <div class="col-6 col-md-2">
-                <label class="form-label text-muted small fw-bold mb-1">TYPE / FORM</label>
-                <select name="type" class="form-select form-select-sm billing-input">
-                    <option value="">All Types</option>
-                    {% for t in filter_types %}
-                        <option value="{{ t.id }}" {% if type_id == t.id|stringformat:"i" %}selected{% endif %}>{{ t.name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Actions -->
-            <div class="col-12 col-md-2 d-flex gap-2 justify-content-end">
-                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold flex-grow-1">
-                    <i class="bi bi-funnel-fill me-1"></i> Filter
-                </button>
-                {% if q or company_id or type_id %}
-                <a href="{% url 'product_list' %}" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" title="Reset Filters">
-                    <i class="bi bi-x-circle"></i>
-                </a>
-                {% endif %}
-            </div>
-        </form>
-    </div>
+<div class="sx-card sx-pad">
+    <form method="GET" action="{% url 'product_list' %}" class="sx-filters" id="productFilterForm">
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <div class="sx-grow"><label for="fq">Search</label><input type="text" id="fq" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Brand Name, Packing, HSN code..."></div>
+        <div>
+            <label for="fcompany">Company</label>
+            <select id="fcompany" name="company" class="form-select form-select-sm">
+                <option value="">All Companies</option>
+                {% for c in filter_companies %}<option value="{{ c.id }}" {% if company_id == c.id|stringformat:"i" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="ftype">Type / Form</label>
+            <select id="ftype" name="type" class="form-select form-select-sm">
+                <option value="">All Types</option>
+                {% for t in filter_types %}<option value="{{ t.id }}" {% if type_id == t.id|stringformat:"i" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="sx-actions">
+            <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold"><i class="bi bi-funnel-fill me-1"></i>Filter</button>
+            {% if q or company_id or type_id %}<a href="{% url 'product_list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>{% endif %}
+        </div>
+    </form>
 </div>
 
-<!-- Table Card -->
-<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+<div class="sx-card overflow-hidden">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 master-responsive-table" style="font-size: 0.88rem;">
-            <thead class="table-light border-bottom text-uppercase text-muted" style="font-size: 0.76rem; letter-spacing: 0.5px;">
+        <table class="table table-hover align-middle sx-table sx-cards">
+            <thead>
                 <tr>
-                    <th class="ps-3 py-3">{% if is_pharma %}Medicine / Brand{% else %}Item Name{% endif %}</th>
-                    <th>Company / Manufacturer</th>
-                    <th>Generic Composition</th>
-                    <th>Type</th>
-                    <th>Pack Size</th>
-                    <th>HSN</th>
-                    <th>GST</th>
-                    <th>Min Stock</th>
+                    <th>{% if is_pharma %}Medicine / Brand{% else %}Item Name{% endif %}</th>
+                    <th>Company</th>
+                    <th>Type / Pack</th>
+                    <th>HSN / GST</th>
+                    <th class="sx-num">Min Stock</th>
                     <th>Status</th>
-                    <th class="text-center" style="width: 120px;">Actions</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for product in page_obj %}
                 <tr>
-                    <td class="ps-3"><span class="master-mobile-label">Medicine / Item</span>
-                        <strong class="text-dark">{{ product.name }}</strong>
-                    </td>
-                    <td><span class="master-mobile-label">Company</span>
-                        <span class="badge bg-light text-dark border">{{ product.company.name|default:"-" }}</span>
-                    </td>
-                    <td><span class="master-mobile-label">Composition</span>
-                        <small class="text-muted">{{ product.drug_composition.name|default:"-" }}</small>
-                    </td>
-                    <td><span class="master-mobile-label">Type</span>{{ product.product_type.name|default:"-" }}</td>
-                    <td><span class="master-mobile-label">Pack size</span><span class="fw-bold text-primary">{{ product.pack_size|default:"-" }}</span></td>
-                    <td><span class="master-mobile-label">HSN</span><code class="text-dark">{{ product.hsn_code|default:"-" }}</code></td>
-                    <td><span class="master-mobile-label">GST</span>{{ product.gst_rate }}%</td>
-                    <td><span class="master-mobile-label">Min stock</span>{{ product.min_stock }}</td>
+                    <td data-label="Item"><div><strong>{{ product.name }}</strong>{% if product.drug_composition %}<span class="sx-sub">{{ product.drug_composition.name }}</span>{% endif %}</div></td>
+                    <td data-label="Company">{{ product.company.name|default:"-" }}</td>
+                    <td data-label="Type / Pack"><div>{{ product.product_type.name|default:"-" }}<span class="sx-sub">{{ product.pack_size|default:"-" }}</span></div></td>
+                    <td data-label="HSN / GST"><div>{{ product.hsn_code|default:"-" }}<span class="sx-sub">GST {{ product.gst_rate }}%</span></div></td>
+                    <td data-label="Min stock" class="sx-num">{{ product.min_stock }}</td>
+                    <td data-label="Status">{% if product.status %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
                     <td>
-                        {% if product.status %}
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Active</span>
-                        {% else %}
-                            <span class="badge bg-secondary-subtle text-secondary px-2 py-1">Inactive</span>
-                        {% endif %}
-                    </td>
-                    <td class="text-center text-nowrap">
-                        <a href="{% url 'product_edit' product.pk %}" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 me-1" title="Edit Product">
-                            <i class="bi bi-pencil"></i>
-                        </a>
-                        <a href="{% url 'product_delete' product.pk %}" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1" onclick="return confirm('Are you sure you want to delete product item {{ product.name }}?')" title="Delete Product">
-                            <i class="bi bi-trash"></i>
-                        </a>
+                        <div class="sx-acts ms-auto">
+                            <a href="{% url 'product_edit' product.pk %}" class="btn btn-outline-secondary sx-icon" title="Edit Product" aria-label="Edit {{ product.name }}"><i class="bi bi-pencil"></i></a>
+                            <a href="{% url 'product_delete' product.pk %}" class="btn btn-outline-danger sx-icon" title="Delete Product" aria-label="Delete {{ product.name }}" onclick="return confirm('Are you sure you want to delete product {{ product.name|escapejs }}?')"><i class="bi bi-trash"></i></a>
+                        </div>
                     </td>
                 </tr>
                 {% empty %}
-                <tr>
-                    <td colspan="{% if is_pharma %}10{% else %}9{% endif %}" class="text-center py-5 text-muted">
-                        <i class="bi bi-box-seam fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                        <h6 class="fw-bold mb-1">No products found matching your search.</h6>
-                        <small>Try adjusting your search keywords or category filters.</small>
-                    </td>
-                </tr>
+                <tr><td colspan="7" class="sx-empty"><i class="bi bi-box-seam"></i><strong class="d-block">No products found</strong><small>Try a different search or filter.</small></td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-
-    <!-- Pagination -->
     {% include 'includes/pagination.html' %}
 </div>
-
 {% endblock %}

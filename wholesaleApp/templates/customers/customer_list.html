@@ -4,168 +4,85 @@
 {% block page_title %}Customer Master{% endblock %}
 
 {% block content %}
-<style>
-.master-responsive-table{min-width:760px}
-.master-mobile-label{display:none}
-@media(max-width:767.98px){
-.master-responsive-table{min-width:0}
-.master-responsive-table thead{display:none}
-.master-responsive-table,.master-responsive-table tbody,.master-responsive-table tr,.master-responsive-table td{display:block;width:100%}
-.master-responsive-table tbody{padding:.65rem}
-.master-responsive-table tbody tr{margin-bottom:.7rem;padding:.45rem .75rem;border:1px solid #e5eaf1;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.04)}
-.master-responsive-table tbody td{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;padding:.48rem 0!important;border:0;border-bottom:1px solid #f0f2f5;text-align:right;overflow-wrap:anywhere}
-.master-responsive-table tbody td:last-child{border-bottom:0;justify-content:flex-end}
-.master-responsive-table .master-mobile-label{display:inline-block;flex:0 0 38%;color:#64748b;font-size:.72rem;font-weight:700;text-align:left;text-transform:uppercase}
-.master-responsive-table tbody td:first-child{display:block;text-align:left}
-.master-responsive-table tbody td:first-child .master-mobile-label,.master-responsive-table tbody td:last-child .master-mobile-label{display:none}
-.master-responsive-table .btn{min-height:36px}
-}
-</style>
+{% include 'sale/_ui.html' %}
+{% include 'includes/master_tabs.html' %}
 
-<!-- Header & Quick Actions -->
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+<div class="sx-head">
     <div>
-        <h4 class="fw-bold mb-1 text-dark">
-            <i class="bi bi-people-fill text-primary me-2"></i> Customer Master
-        </h4>
-        <span class="text-muted small">Total <strong>{{ total_count }}</strong> registered customer(s)</span>
+        <h5>Customers</h5>
+        <p><strong>{{ total_count }}</strong> registered customer(s)</p>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'createcustomer' %}" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
-            <i class="bi bi-plus-circle-fill me-1"></i> Add New Customer
-        </a>
-    </div>
+    <a href="{% url 'createcustomer' %}" class="btn btn-primary rounded-3 px-3 fw-semibold"><i class="bi bi-plus-lg me-1"></i> Add New Customer</a>
 </div>
 
-<!-- Search & Filtering Bar -->
-<div class="card border-0 shadow-sm rounded-4 mb-4 bg-white">
-    <div class="card-body p-3 p-md-4">
-        <form method="GET" action="{% url 'customer_list' %}" class="row g-2 align-items-end" id="customerFilterForm">
-            <input type="hidden" name="per_page" value="{{ per_page }}">
-
-            <!-- Live Search -->
-            <div class="col-12 col-md-5">
-                <label class="form-label text-muted small fw-bold mb-1">SEARCH CUSTOMER</label>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="q" value="{{ q }}" class="form-control billing-input border-start-0" placeholder="Name, Mobile, City, or GSTIN...">
-                </div>
-            </div>
-
-            <!-- Customer Type -->
-            <div class="col-6 col-md-3">
-                <label class="form-label text-muted small fw-bold mb-1">CUSTOMER TYPE</label>
-                <select name="customer_type" class="form-select form-select-sm billing-input">
-                    <option value="">All Customer Types</option>
-                    <option value="Retailer" {% if customer_type == 'Retailer' %}selected{% endif %}>Retailer (Chemist)</option>
-                    <option value="Wholesaler" {% if customer_type == 'Wholesaler' %}selected{% endif %}>Wholesaler</option>
-                    <option value="Hospital" {% if customer_type == 'Hospital' %}selected{% endif %}>Hospital / Doctor</option>
-                </select>
-            </div>
-
-            <!-- Area Filter -->
-            <div class="col-6 col-md-2">
-                <label class="form-label text-muted small fw-bold mb-1">AREA</label>
-                <select name="area" class="form-select form-select-sm billing-input">
-                    <option value="">All Areas</option>
-                    {% for a in filter_areas %}
-                        <option value="{{ a.id }}" {% if area_id == a.id|stringformat:"i" %}selected{% endif %}>{{ a.city }}{% if a.code %} ({{ a.code }}){% endif %}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Actions -->
-            <div class="col-12 col-md-2 d-flex gap-2 justify-content-end">
-                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold flex-grow-1">
-                    <i class="bi bi-funnel-fill me-1"></i> Filter
-                </button>
-                {% if q or customer_type or area_id %}
-                <a href="{% url 'customer_list' %}" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" title="Reset Filters">
-                    <i class="bi bi-x-circle"></i>
-                </a>
-                {% endif %}
-            </div>
-        </form>
-    </div>
+<div class="sx-card sx-pad">
+    <form method="GET" action="{% url 'customer_list' %}" class="sx-filters" id="customerFilterForm">
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <div class="sx-grow"><label for="fq">Search</label><input type="text" id="fq" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Name, Mobile, City, or GSTIN..."></div>
+        <div>
+            <label for="ftype">Customer Type</label>
+            <select id="ftype" name="customer_type" class="form-select form-select-sm">
+                <option value="">All Types</option>
+                <option value="Retailer" {% if customer_type == 'Retailer' %}selected{% endif %}>Retailer (Chemist)</option>
+                <option value="Wholesaler" {% if customer_type == 'Wholesaler' %}selected{% endif %}>Wholesaler</option>
+                <option value="Hospital" {% if customer_type == 'Hospital' %}selected{% endif %}>Hospital / Doctor</option>
+            </select>
+        </div>
+        <div>
+            <label for="farea">Area</label>
+            <select id="farea" name="area" class="form-select form-select-sm">
+                <option value="">All Areas</option>
+                {% for a in filter_areas %}<option value="{{ a.id }}" {% if area_id == a.id|stringformat:"i" %}selected{% endif %}>{{ a.city }}{% if a.code %} ({{ a.code }}){% endif %}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="sx-actions">
+            <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold"><i class="bi bi-funnel-fill me-1"></i>Filter</button>
+            {% if q or customer_type or area_id %}<a href="{% url 'customer_list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>{% endif %}
+        </div>
+    </form>
 </div>
 
-<!-- Table Card -->
-<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+<div class="sx-card overflow-hidden">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 master-responsive-table" style="font-size: 0.88rem;">
-            <thead class="table-light border-bottom text-uppercase text-muted" style="font-size: 0.76rem; letter-spacing: 0.5px;">
+        <table class="table table-hover align-middle sx-table sx-cards">
+            <thead>
                 <tr>
-                    <th class="ps-3 py-3">Customer Name</th>
+                    <th>Customer</th>
                     <th>Type</th>
                     <th>Mobile</th>
-                    <th>GSTIN</th>
+                    <th>GSTIN / DL No.</th>
                     <th>Area / City</th>
                     <th>Status</th>
-                    <th class="text-center" style="width: 190px;">Actions</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for customer in page_obj %}
                 <tr>
-                    <td class="ps-3"><span class="master-mobile-label">Customer</span>
-                        <strong class="text-dark">{{ customer.name }}</strong>
+                    <td data-label="Customer"><a href="{% url 'customer_manage' customer.pk %}" class="fw-bold text-decoration-none">{{ customer.name }}</a></td>
+                    <td data-label="Type">
+                        {% if customer.customer_type == 'Wholesaler' %}<span class="badge bg-info-subtle text-info-emphasis">Wholesaler</span>
+                        {% elif customer.customer_type == 'Hospital' %}<span class="badge bg-primary-subtle text-primary">Hospital</span>
+                        {% else %}<span class="badge bg-light text-secondary border">Retailer</span>{% endif %}
                     </td>
+                    <td data-label="Mobile" class="sx-nowrap">{% if customer.mobile %}<a href="tel:{{ customer.mobile }}" class="text-reset text-decoration-none">{{ customer.mobile }}</a>{% else %}-{% endif %}</td>
+                    <td data-label="GSTIN / DL"><div>{{ customer.gstin|default:"-" }}<span class="sx-sub">{{ customer.dl_number_1|default:"" }}</span></div></td>
+                    <td data-label="Area"><div>{% if customer.subarea %}{{ customer.subarea.name }}{% elif customer.area %}{{ customer.area.city }}{% else %}-{% endif %}<span class="sx-sub">{{ customer.city|default:"" }}</span></div></td>
+                    <td data-label="Status">{% if customer.status %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
                     <td>
-                        {% if customer.customer_type == 'Wholesaler' %}
-                            <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">Wholesaler</span>
-                        {% elif customer.customer_type == 'Hospital' %}
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">Hospital</span>
-                        {% else %}
-                            <span class="badge bg-light text-dark border px-2 py-1">Retailer</span>
-                        {% endif %}
-                    </td>
-                    <td><span class="master-mobile-label">Mobile</span>{{ customer.mobile|default:"-" }}</td>
-                    <td><span class="master-mobile-label">GSTIN</span><span class="font-monospace text-muted small">{{ customer.gstin|default:"-" }}</span></td>
-                    <td>
-                        <div>
-                            {% if customer.subarea %}
-                                {{ customer.subarea.name }}
-                            {% elif customer.area %}
-                                {{ customer.area.city }}
-                            {% else %}
-                                -
-                            {% endif %}
+                        <div class="sx-acts ms-auto">
+                            <a href="{% url 'customer_manage' customer.pk %}" class="btn btn-outline-primary sx-icon" title="Manage Customer &amp; Settings" aria-label="Manage {{ customer.name }}"><i class="bi bi-sliders"></i></a>
+                            <a href="{% url 'customer_edit' customer.pk %}" class="btn btn-outline-secondary sx-icon" title="Edit Customer" aria-label="Edit {{ customer.name }}"><i class="bi bi-pencil"></i></a>
+                            <a href="{% url 'customer_delete' customer.pk %}" class="btn btn-outline-danger sx-icon" title="Delete Customer" aria-label="Delete {{ customer.name }}" onclick="return confirm('Are you sure you want to delete customer {{ customer.name|escapejs }}?')"><i class="bi bi-trash"></i></a>
                         </div>
-                        {% if customer.city %}<small class="text-muted">{{ customer.city }}</small>{% endif %}
-                    </td>
-                    <td>
-                        {% if customer.status %}
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Active</span>
-                        {% else %}
-                            <span class="badge bg-secondary-subtle text-secondary px-2 py-1">Inactive</span>
-                        {% endif %}
-                    </td>
-                    <td class="text-center text-nowrap">
-                        <a href="{% url 'customer_manage' customer.pk %}" class="btn btn-sm btn-outline-info rounded-pill px-2.5 py-1 me-1" title="Manage Customer & Settings">
-                            <i class="bi bi-sliders me-1"></i> Manage
-                        </a>
-                        <a href="{% url 'customer_edit' customer.pk %}" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 me-1" title="Edit Customer">
-                            <i class="bi bi-pencil"></i>
-                        </a>
-                        <a href="{% url 'customer_delete' customer.pk %}" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" onclick="return confirm('Are you sure you want to delete customer {{ customer.name }}?')" title="Delete Customer">
-                            <i class="bi bi-trash"></i>
-                        </a>
                     </td>
                 </tr>
                 {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center py-5 text-muted">
-                        <i class="bi bi-people fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                        <h6 class="fw-bold mb-1">No customers found matching your criteria.</h6>
-                        <small>Try adjusting your search terms or filter options.</small>
-                    </td>
-                </tr>
+                <tr><td colspan="7" class="sx-empty"><i class="bi bi-people"></i><strong class="d-block">No customers found</strong><small>Try a different search or filter.</small></td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-
-    <!-- Pagination -->
     {% include 'includes/pagination.html' %}
 </div>
 
