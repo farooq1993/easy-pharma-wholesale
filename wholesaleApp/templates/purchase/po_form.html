@@ -2,18 +2,56 @@
 {% block title %}{{ page_title }}{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><h4 class="mb-1">Create Purchase Order</h4><div class="small text-muted">Prepare a supplier order. Stock is not changed until the supplier bill is recorded.</div></div><a href="{% url 'po_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Orders</a></div>
+<style>
+    .po-entry-card { border: 1px solid #e5eaf0; border-radius: 14px; overflow: visible; }
+    .po-entry-card .card-header { border-bottom: 1px solid #edf0f4; padding: 14px 18px; }
+    .po-entry-card .card-body { padding: 18px; }
+    .po-field-label { font-size: .78rem; font-weight: 700; color: #475569; margin-bottom: 6px; }
+    .po-entry-field { min-height: 43px; border-radius: 9px; }
+    .po-entry-field:focus { border-color: #2563eb; box-shadow: 0 0 0 .2rem rgba(37,99,235,.13); }
+    #poItemsBody tr:focus-within { background: #f5f9ff; }
+    #poItemsBody td { padding: 9px 8px; vertical-align: middle; }
+    .po-key-hints { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 13px; background:#f8fafc; border:1px solid #e8edf3; border-radius:10px; font-size:.78rem; color:#64748b; }
+    .po-key-hints kbd { background:#e8eef6; color:#334155; border:1px solid #d5deea; border-radius:5px; padding:2px 6px; font-size:.72rem; box-shadow:none; }
+    .po-total-panel { background:linear-gradient(135deg,#f3f7ff,#fff); border:1px solid #dce7fa; border-radius:12px; padding:12px 16px; min-width:210px; }
+    .po-sticky-actions { position:sticky; bottom:0; z-index:20; background:rgba(255,255,255,.96); backdrop-filter:blur(8px); border:1px solid #e5eaf0; border-radius:12px; padding:12px 14px; box-shadow:0 -5px 20px rgba(15,23,42,.06); }
+    .po-add-row { white-space:nowrap; }
+    @media(max-width:767.98px) {
+        .po-entry-card .card-body { padding:14px; }
+        .po-sticky-actions { margin:0 -2px; }
+        .po-sticky-actions .btn { flex:1 1 100%; }
+        .po-total-panel { width:100%; }
+    }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h4 class="mb-1">Create Purchase Order</h4><div class="small text-muted">Prepare and review the supplier order before sending. Stock changes only after purchase invoice posting.</div></div>
+    <a href="{% url 'po_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Orders</a>
+</div>
 {% if form_errors %}<div class="alert alert-danger"><div class="fw-semibold mb-1">Please correct the following:</div><ul class="mb-0">{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
 <form method="post" id="poForm" novalidate>{% csrf_token %}
-<div class="card mb-3"><div class="card-header bg-white fw-semibold">Order Details</div><div class="card-body"><div class="row g-3">
-<div class="col-12 col-md-4"><label class="form-label">PO Number <span class="text-danger">*</span></label><input name="po_number" class="form-control" value="{{ form_values.po_number|default:auto_po_number }}" required maxlength="50"></div>
-<div class="col-12 col-md-4"><label class="form-label">Supplier <span class="text-danger">*</span></label><select name="supplier" class="form-select" required><option value="">Select supplier</option>{% for supplier in suppliers %}<option value="{{ supplier.id }}" {% if form_values.supplier == supplier.id|stringformat:"s" %}selected{% endif %}>{{ supplier.name }}</option>{% endfor %}</select></div>
-<div class="col-12 col-md-4"><label class="form-label">PO Date <span class="text-danger">*</span></label><input type="date" name="po_date" class="form-control" value="{{ form_values.po_date }}" required></div>
-</div></div></div>
-<div class="card mb-3"><div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><div><div class="fw-semibold">Order Items</div><small class="text-muted">Enter requested quantity in packs and expected purchase rate per pack.</small></div><button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn"><i class="bi bi-plus-lg me-1"></i>Add Medicine</button></div>
-<div class="card-body p-0"><div class="table-responsive"><table class="table table-bordered align-middle mb-0" id="itemsTable"><thead class="table-light"><tr><th style="min-width:260px">Medicine</th><th style="min-width:120px">Qty (Packs)</th><th style="min-width:160px">Expected Rate (₹)</th><th class="text-end" style="min-width:140px">Line Total</th><th class="text-center" style="width:60px">Remove</th></tr></thead><tbody id="poItemsBody"></tbody></table></div></div>
-<div class="card-footer bg-white"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><span class="text-muted small"><span id="itemCount">0</span> medicine(s)</span><div class="text-end"><div class="small text-muted">Expected order value</div><div class="fs-3 fw-bold text-primary" id="grandTotal">₹0.00</div></div></div></div></div>
-<div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-primary btn-lg" id="savePoBtn"><i class="bi bi-check2-circle me-1"></i>Save as Draft</button><a href="{% url 'po_list' %}" class="btn btn-outline-secondary btn-lg">Cancel</a></div>
+<div class="card po-entry-card mb-3">
+    <div class="card-header bg-white d-flex align-items-center gap-2"><i class="bi bi-file-earmark-text text-primary"></i><span class="fw-semibold">Order Details</span><span class="badge text-bg-light ms-auto">Step 1 of 2</span></div>
+    <div class="card-body"><div class="row g-3">
+        <div class="col-12 col-lg-4"><label class="po-field-label" for="poNumber">PO NUMBER <span class="text-danger">*</span></label><input id="poNumber" name="po_number" class="form-control po-entry-field" value="{{ form_values.po_number|default:auto_po_number }}" required maxlength="50" autocomplete="off"></div>
+        <div class="col-12 col-lg-4"><label class="po-field-label" for="poSupplier">SUPPLIER <span class="text-danger">*</span></label><select id="poSupplier" name="supplier" class="form-select po-entry-field" required><option value="">Select supplier</option>{% for supplier in suppliers %}<option value="{{ supplier.id }}" {% if form_values.supplier == supplier.id|stringformat:"s" %}selected{% endif %}>{{ supplier.name }}</option>{% endfor %}</select></div>
+        <div class="col-12 col-lg-4"><label class="po-field-label" for="poDate">PO DATE <span class="text-danger">*</span></label><input id="poDate" type="date" name="po_date" class="form-control po-entry-field" value="{{ form_values.po_date }}" required></div>
+    </div></div>
+</div>
+<div class="card po-entry-card mb-3">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><div class="fw-semibold"><i class="bi bi-capsule-pill text-primary me-1"></i>Order Items</div><small class="text-muted">Add each medicine once. Enter ordered quantity and expected supplier rate per pack.</small></div>
+        <button type="button" class="btn btn-sm btn-outline-primary po-add-row" id="addRowBtn"><i class="bi bi-plus-lg me-1"></i>Add Medicine <kbd class="ms-1">F2</kbd></button>
+    </div>
+    <div class="px-3 pt-3"><div class="po-key-hints">
+        <span><kbd>Enter</kbd> Next field</span><span><kbd>Shift</kbd> + <kbd>Enter</kbd> Previous field</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> Save Draft</span><span><kbd>F2</kbd> Add medicine</span>
+    </div></div>
+    <div class="card-body p-0 pt-2"><div class="table-responsive"><table class="table table-hover align-middle mb-0" id="itemsTable"><thead class="table-light"><tr><th class="ps-3" style="min-width:300px">MEDICINE / PRODUCT</th><th style="min-width:125px">QTY (PACKS)</th><th style="min-width:165px">EXPECTED RATE (₹)</th><th class="text-end" style="min-width:140px">LINE TOTAL</th><th class="text-center" style="width:64px">ACTION</th></tr></thead><tbody id="poItemsBody"></tbody></table></div></div>
+    <div class="card-footer bg-white"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div class="small text-muted"><strong id="itemCount">0</strong> medicine(s) added <span class="d-block">Expected value is calculated automatically.</span></div><div class="po-total-panel text-end"><div class="small text-muted">EXPECTED ORDER VALUE</div><div class="fs-3 fw-bold text-primary" id="grandTotal">₹0.00</div></div></div></div>
+</div>
+<div class="po-sticky-actions d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="small text-muted d-none d-md-block"><i class="bi bi-keyboard me-1"></i>Keyboard-first entry enabled</div>
+    <div class="d-flex flex-wrap gap-2 ms-md-auto w-100 w-md-auto"><a href="{% url 'po_list' %}" class="btn btn-outline-secondary">Cancel</a><button type="submit" class="btn btn-primary px-4" id="savePoBtn"><i class="bi bi-check2-circle me-1"></i>Save as Draft <kbd class="ms-1">Ctrl+Enter</kbd></button></div>
+</div>
 </form>
 <script type="application/json" id="po-products-data">[
 {% for product in products %}
@@ -26,73 +64,219 @@
     const products = JSON.parse(document.getElementById('po-products-data').textContent || '[]');
     const initialRows = JSON.parse(document.getElementById('po-initial-rows').textContent || '[]');
     const body = document.getElementById('poItemsBody');
-    let rowCounter = 0;
+    const form = document.getElementById('poForm');
     const money = value => '₹' + (Number(value) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+    let rowCounter = 0;
 
-    function addRow(data = {}) {
+    function focusField(field) {
+        if (!field) return;
+        field.focus();
+        if (field.select && field.tagName === 'INPUT' && field.type !== 'date') field.select();
+    }
+
+    function addRow(data = {}, focusNew = false) {
         const id = rowCounter++;
         const row = document.createElement('tr');
         row.dataset.rowId = id;
+
         const productCell = document.createElement('td');
+        productCell.className = 'ps-3';
         const select = document.createElement('select');
-        select.name = 'product[]'; select.className = 'form-select'; select.required = true;
-        const placeholder = new Option('Select medicine', '');
-        select.add(placeholder);
+        select.name = 'product[]';
+        select.className = 'form-select po-entry-field po-product';
+        select.required = true;
+        select.setAttribute('aria-label', 'Medicine for row ' + (id + 1));
+        select.add(new Option('Search / select medicine...', ''));
         products.forEach(product => select.add(new Option(product.name + (product.pack_size ? ' (' + product.pack_size + ')' : ''), product.id)));
         select.value = String(data.product || '');
 
         const qtyCell = document.createElement('td');
         const qty = document.createElement('input');
-        qty.type='number'; qty.name='quantity[]'; qty.className='form-control text-end'; qty.min='1'; qty.step='1'; qty.required=true; qty.value=data.quantity || '1';
+        qty.type = 'number'; qty.name = 'quantity[]'; qty.className = 'form-control po-entry-field text-end po-qty';
+        qty.min = '1'; qty.step = '1'; qty.required = true; qty.inputMode = 'numeric'; qty.value = data.quantity || '1';
+        qty.setAttribute('aria-label', 'Ordered quantity in packs');
 
         const rateCell = document.createElement('td');
         const rate = document.createElement('input');
-        rate.type='number'; rate.name='expected_rate[]'; rate.className='form-control text-end'; rate.min='0'; rate.step='0.01'; rate.required=true; rate.placeholder='0.00'; rate.value=data.expected_rate || '';
+        rate.type = 'number'; rate.name = 'expected_rate[]'; rate.className = 'form-control po-entry-field text-end po-rate';
+        rate.min = '0'; rate.step = '0.01'; rate.required = true; rate.inputMode = 'decimal';
+        rate.placeholder = '0.00'; rate.value = data.expected_rate || '';
+        rate.setAttribute('aria-label', 'Expected purchase rate per pack');
 
-        const totalCell = document.createElement('td'); totalCell.className='text-end fw-semibold'; totalCell.textContent='₹0.00';
-        const actionCell = document.createElement('td'); actionCell.className='text-center';
-        const remove = document.createElement('button'); remove.type='button'; remove.className='btn btn-sm btn-outline-danger'; remove.innerHTML='<i class="bi bi-trash"></i>'; remove.title='Remove item';
-        remove.addEventListener('click', () => { row.remove(); recalculate(); });
-        [productCell,qtyCell,rateCell,totalCell,actionCell].forEach(cell=>row.appendChild(cell));
-        productCell.appendChild(select); qtyCell.appendChild(qty); rateCell.appendChild(rate); actionCell.appendChild(remove);
-        [qty,rate].forEach(input=>input.addEventListener('input', recalculate));
+        const totalCell = document.createElement('td');
+        totalCell.className = 'text-end fw-semibold po-line-total';
+        totalCell.textContent = '₹0.00';
+
+        const actionCell = document.createElement('td');
+        actionCell.className = 'text-center pe-2';
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'btn btn-sm btn-outline-danger';
+        remove.innerHTML = '<i class="bi bi-trash"></i>'; remove.title = 'Remove medicine row';
+        remove.setAttribute('aria-label', 'Remove medicine row');
+        remove.addEventListener('click', () => {
+            const previous = row.previousElementSibling;
+            const next = row.nextElementSibling;
+            row.remove(); recalculate();
+            focusField(previous?.querySelector('.po-rate') || next?.querySelector('.po-product') || document.getElementById('addRowBtn'));
+        });
+
+        productCell.appendChild(select);
+        qtyCell.appendChild(qty);
+        rateCell.appendChild(rate);
+        actionCell.appendChild(remove);
+        row.append(productCell, qtyCell, rateCell, totalCell, actionCell);
         body.appendChild(row);
+
+        select.addEventListener('change', () => {
+            if (select.value) focusField(qty);
+        });
+        [qty, rate].forEach(input => input.addEventListener('input', recalculate));
+        rate.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+                event.preventDefault();
+                if (!validateRow(row)) return;
+                const next = row.nextElementSibling;
+                if (next) focusField(next.querySelector('.po-product'));
+                else {
+                    addRow({}, true);
+                }
+            }
+        });
+
         recalculate();
+        if (focusNew) requestAnimationFrame(() => focusField(select));
+        return row;
     }
 
     function recalculate() {
-        let total=0, count=0;
-        body.querySelectorAll('tr').forEach(row=>{
-            const qty=Number(row.querySelector('[name="quantity[]"]').value)||0;
-            const rate=Number(row.querySelector('[name="expected_rate[]"]').value)||0;
-            const line=qty*rate;
-            row.children[3].textContent=money(line);
-            if(row.querySelector('[name="product[]"]').value) count++;
-            total+=line;
+        let total = 0, count = 0;
+        body.querySelectorAll('tr').forEach(row => {
+            const qty = Number(row.querySelector('[name="quantity[]"]').value) || 0;
+            const rate = Number(row.querySelector('[name="expected_rate[]"]').value) || 0;
+            const line = qty * rate;
+            row.querySelector('.po-line-total').textContent = money(line);
+            if (row.querySelector('[name="product[]"]').value) count++;
+            total += line;
         });
-        document.getElementById('grandTotal').textContent=money(total);
-        document.getElementById('itemCount').textContent=count;
+        document.getElementById('grandTotal').textContent = money(total);
+        document.getElementById('itemCount').textContent = count;
     }
 
-    document.getElementById('addRowBtn').addEventListener('click',()=>addRow());
-    document.getElementById('poForm').addEventListener('submit', event=>{
-        const rows=[...body.querySelectorAll('tr')];
-        if(!rows.length){event.preventDefault(); alert('Add at least one medicine.'); return;}
-        const seen=new Set();
-        for(const row of rows){
-            const product=row.querySelector('[name="product[]"]').value;
-            const qty=Number(row.querySelector('[name="quantity[]"]').value);
-            const rate=Number(row.querySelector('[name="expected_rate[]"]').value);
-            if(!product || !Number.isInteger(qty) || qty<=0 || !Number.isFinite(rate) || rate<0){
-                event.preventDefault(); alert('Please select a medicine and enter a valid quantity and expected rate for every row.'); return;
+    function validateRow(row) {
+        const product = row.querySelector('.po-product');
+        const qty = row.querySelector('.po-qty');
+        const rate = row.querySelector('.po-rate');
+        if (!product.value) { product.focus(); product.reportValidity(); return false; }
+        if (!qty.value || !Number.isInteger(Number(qty.value)) || Number(qty.value) <= 0) { qty.focus(); qty.reportValidity(); return false; }
+        if (rate.value === '' || !Number.isFinite(Number(rate.value)) || Number(rate.value) < 0) { rate.focus(); rate.reportValidity(); return false; }
+        return true;
+    }
+
+    function validateAllRows() {
+        const rows = [...body.querySelectorAll('tr')];
+        if (!rows.length) { alert('Add at least one medicine.'); return false; }
+        const seen = new Set();
+        for (const row of rows) {
+            if (!validateRow(row)) return false;
+            const productId = row.querySelector('.po-product').value;
+            if (seen.has(productId)) {
+                row.querySelector('.po-product').focus();
+                alert('Duplicate medicine found. Combine its quantity into one row.');
+                return false;
             }
-            if(seen.has(product)){event.preventDefault(); alert('Duplicate medicine found. Combine its quantity into one row.'); return;}
-            seen.add(product);
+            seen.add(productId);
         }
-        const button=document.getElementById('savePoBtn');
-        button.disabled=true; button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Saving Purchase Order...';
+        return true;
+    }
+
+    function focusFirstProduct() {
+        focusField(body.querySelector('.po-product'));
+    }
+
+    document.getElementById('addRowBtn').addEventListener('click', () => addRow({}, true));
+
+    // Enter moves forward through the header fields; Shift+Enter goes backwards.
+    form.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        const target = event.target;
+        if (target.matches('button, a, textarea')) return;
+
+        if (event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            if (validateHeaderAndRows()) form.requestSubmit();
+            return;
+        }
+        if (event.altKey) return;
+
+        if (target.id === 'poNumber') {
+            event.preventDefault(); focusField(event.shiftKey ? target : document.getElementById('poSupplier')); return;
+        }
+        if (target.id === 'poSupplier') {
+            event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poNumber') : document.getElementById('poDate')); return;
+        }
+        if (target.id === 'poDate') {
+            event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poSupplier') : body.querySelector('.po-product')); return;
+        }
+        if (target.matches('.po-product')) {
+            // Let the native select commit its highlighted option; change moves focus to quantity.
+            if (event.shiftKey) {
+                event.preventDefault();
+                const previous = target.closest('tr').previousElementSibling;
+                focusField(previous ? previous.querySelector('.po-rate') : document.getElementById('poDate'));
+            } else {
+                setTimeout(() => {
+                    if (document.activeElement === target && target.value) focusField(target.closest('tr').querySelector('.po-qty'));
+                }, 0);
+            }
+            return;
+        }
+        if (target.matches('.po-qty')) {
+            event.preventDefault();
+            const row = target.closest('tr');
+            if (event.shiftKey) focusField(row.querySelector('.po-product'));
+            else {
+                const rate = row.querySelector('.po-rate');
+                if (target.value && Number.isInteger(Number(target.value)) && Number(target.value) > 0) focusField(rate);
+                else { target.reportValidity(); }
+            }
+        }
     });
-    if(initialRows.length) initialRows.forEach(addRow); else addRow();
+
+    function validateHeaderAndRows() {
+        const headerFields = [document.getElementById('poNumber'), document.getElementById('poSupplier'), document.getElementById('poDate')];
+        for (const field of headerFields) {
+            if (!field.value) { field.focus(); field.reportValidity(); return false; }
+        }
+        return validateAllRows();
+    }
+
+    form.addEventListener('submit', event => {
+        if (!validateHeaderAndRows()) {
+            event.preventDefault();
+            return;
+        }
+        const button = document.getElementById('savePoBtn');
+        if (button.dataset.submitting === 'true') {
+            event.preventDefault();
+            return;
+        }
+        button.dataset.submitting = 'true';
+        button.disabled = true;
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Saving Purchase Order...';
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'F2' && !event.repeat) {
+            event.preventDefault();
+            addRow({}, true);
+        }
+    });
+
+    if (initialRows.length) initialRows.forEach(row => addRow(row));
+    else addRow();
+
+    // The generated PO number is prefilled; supplier is the first business decision.
+    requestAnimationFrame(() => focusField(document.getElementById('poSupplier')));
 })();
 </script>
 {% endblock %}
