@@ -368,7 +368,6 @@ def HomeView(request):
             'stock_value': float(batch_value),
         })
     expiring_soon_count = len(expiring_soon)
-    pending_orders_count = SalesInvoice.objects.filter(status='Pending').count()
 
     context = {
         'sales_forecast': sales_forecast,
@@ -390,7 +389,6 @@ def HomeView(request):
         'expiring_soon_count': expiring_soon_count,
         'expiry_days': expiry_days,
         'expiry_stock_value': float(expiring_stock_value),
-        'pending_orders_count': pending_orders_count,
         'low_stock_alerts': low_stock_alerts,
         'total_outstanding': total_outstanding,
         'overdue_amount': total_outstanding * 0.4,
