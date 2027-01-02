@@ -1350,6 +1350,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             }
         }
         const purchaseFactor = purchaseUnit === "BOX" ? Math.max(1, parseInt(productCatalog[prodId].stripsPerBox, 10) || 1) : 1;
+        const receivedPoStockUnits = currentPoImportItem ? qty * purchaseFactor : 0;
         const freeQty = parseInt(document.getElementById("entryFree").value) || 0;
         const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
         if (qty <= 0 && freeQty <= 0) {
@@ -1473,6 +1474,48 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalcEntryBar();
         recalculateOrderSummary();
         if (currentPoImportItem && !poImportEditMode) {
+            const remainingForSamePoLine = Math.max(
+                0,
+                Number(currentPoImportItem.pending_quantity || 0) - receivedPoStockUnits
+            );
+
+            if (remainingForSamePoLine > 0) {
+                // The supplier can deliver one PO line in multiple batches.
+                // Keep the same PO item active until its remaining quantity is
+                // received or the user explicitly skips it.
+                currentPoImportItem = {
+                    ...currentPoImportItem,
+                    pending_quantity: remainingForSamePoLine
+                };
+                document.getElementById("entryProdId").value = String(currentPoImportItem.product_id);
+                document.getElementById("entryProdSearch").value =
+                    currentPoImportItem.product_name + (currentPoImportItem.pack_size ? ' (' + currentPoImportItem.pack_size + ')' : '');
+                document.getElementById("entryPurchaseUnit").value = "UNIT";
+                document.getElementById("entryPurchaseUnit").dataset.previousUnit = "UNIT";
+                document.getElementById("entryQty").value = String(remainingForSamePoLine);
+                document.getElementById("entryFree").value = "0";
+                document.getElementById("entryFreeUnit").value = "STRIP";
+                document.getElementById("entryPrate").value = prate.toFixed(2);
+                document.getElementById("entryDiscPct").value = discPct.toFixed(2);
+                document.getElementById("entryGstPct").value = gstPct.toFixed(2);
+                document.getElementById("entryBatch").value = "";
+                document.getElementById("entryExpiry").value = "";
+                document.getElementById("entryMrp").value = "";
+                document.getElementById("entrySrate").value = "";
+                document.getElementById("entryWrate").value = "";
+                document.getElementById("entryRateC").value = "";
+                document.getElementById("entrySaleRateUnit").value = "UNIT";
+                document.getElementById("prodLiveBadgeBar").classList.remove("d-none");
+                updateSaleRateUnitHint();
+                recalcEntryBar();
+
+                document.getElementById("poImportCurrentInfo").textContent =
+                    currentPoImportItem.product_name + " · " + remainingForSamePoLine +
+                    " pack(s) still pending on this PO line. Enter the next batch number, expiry and MRP, then Add again. Skip this item to leave the remaining quantity pending.";
+                document.getElementById("entryBatch").focus();
+                return;
+            }
+
             currentPoImportItem = null;
             advancePoImportQueue();
         } else {
