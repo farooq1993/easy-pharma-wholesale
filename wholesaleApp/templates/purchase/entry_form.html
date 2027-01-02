@@ -2239,7 +2239,17 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             document.getElementById("supplierSearch"),
             supplierList,
             (id) => {
-                document.getElementById("supplierSelect").value = id;
+                const supplierHidden = document.getElementById("supplierSelect");
+                const currentSupplierId = supplierHidden.value;
+                const hasLinkedPoRows = [...document.querySelectorAll('#invoiceTable input[name="po_item_id[]"]')]
+                    .some(input => input.value);
+                if (hasLinkedPoRows && String(id) !== String(currentSupplierId)) {
+                    const currentSupplier = supplierList.find(item => String(item.id) === String(currentSupplierId));
+                    document.getElementById("supplierSearch").value = currentSupplier ? currentSupplier.name : '';
+                    showToast("Supplier cannot be changed after PO items have been added to this invoice.", "warning");
+                    return;
+                }
+                supplierHidden.value = id;
                 recalculateOrderSummary(); // Update IGST vs CGST+SGST display
                 loadSupplierPurchaseOrders(id);
                 document.getElementById("invoiceNumber").focus();
@@ -2254,6 +2264,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     const poSelect = document.getElementById("supplierPoSelect");
                     poSelect.value = preselectedPoId;
                     poSelect.dispatchEvent(new Event('change'));
+                    if (poSelect.value) loadSelectedPurchaseOrder();
                 }
             });
         }
@@ -2379,6 +2390,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         document.getElementById('entryBatch').value = '';
         document.getElementById('entryExpiry').value = '';
         document.getElementById('entryPurchaseUnit').value = 'UNIT';
+        document.getElementById('entryPurchaseUnit').dataset.previousUnit = 'UNIT';
         document.getElementById('entryQty').value = String(item.pending_quantity);
         document.getElementById('entryFree').value = '0';
         document.getElementById('entryFreeUnit').value = 'STRIP';
@@ -2427,6 +2439,42 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         advancePoImportQueue();
         showToast('PO line skipped. It remains pending.', 'info');
     });
+
+    const purchaseUnitSelect = document.getElementById('entryPurchaseUnit');
+    if (purchaseUnitSelect) {
+        purchaseUnitSelect.addEventListener('change', () => {
+            if (!currentPoImportItem) return;
+            const productId = document.getElementById('entryProdId').value;
+            const factor = Math.max(1, parseInt(productCatalog[productId]?.stripsPerBox, 10) || 1);
+            const previousUnit = purchaseUnitSelect.dataset.previousUnit || 'UNIT';
+            const nextUnit = purchaseUnitSelect.value || 'UNIT';
+            const quantityInput = document.getElementById('entryQty');
+            const rateInput = document.getElementById('entryPrate');
+            const previousFactor = previousUnit === 'BOX' ? factor : 1;
+            const nextFactor = nextUnit === 'BOX' ? factor : 1;
+            if (previousFactor !== nextFactor) {
+                const previousQty = parseInt(quantityInput.value, 10) || 0;
+                const stockUnits = previousQty * previousFactor;
+                if (stockUnits > Number(currentPoImportItem.pending_quantity)) {
+                    showToast("Current quantity exceeds the remaining PO quantity.", "warning");
+                    purchaseUnitSelect.value = previousUnit;
+                    return;
+                }
+                quantityInput.value = nextFactor > 1
+                    ? String(Math.floor(Number(currentPoImportItem.pending_quantity) / nextFactor))
+                    : String(stockUnits);
+                rateInput.value = ((parseFloat(rateInput.value) || 0) * previousFactor / nextFactor).toFixed(2);
+                recalcEntryBar();
+                const remainder = Number(currentPoImportItem.pending_quantity) -
+                    ((parseInt(quantityInput.value, 10) || 0) * nextFactor);
+                if (remainder > 0) {
+                    document.getElementById('poImportCurrentInfo').textContent =
+                        "Box conversion leaves " + remainder + " strip(s) pending. They can be received in another invoice.";
+                }
+            }
+            purchaseUnitSelect.dataset.previousUnit = nextUnit;
+        });
+    }
 
     function openSupplierModal() {
         const suppGstInput = document.getElementById("suppGst");
