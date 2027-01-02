@@ -19,7 +19,7 @@ def extract_purchase_bill_data(uploaded_file):
     api_key = (getattr(settings, 'GEMINI_KEY', '') or getattr(settings, 'GEMINI_API_KEY', '')).strip()
 
     if not api_key:
-        raise ValueError("GEMINI_KEY is not configured.")
+        raise ValueError("KEY is not configured.")
 
     file_name = getattr(uploaded_file, "name", "purchase-bill")
     mime_type = (
@@ -127,9 +127,9 @@ Schema:
                         try:
                             data = json.loads(cleaned)
                         except json.JSONDecodeError as exc:
-                            raise ValueError('Gemini returned invalid invoice JSON. Please retry with a clearer invoice image.') from exc
+                            raise ValueError('returned invalid invoice JSON. Please retry with a clearer invoice image.') from exc
                         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                            raise ValueError("Gemini returned an invalid invoice structure.")
+                            raise ValueError("returned an invalid invoice structure.")
                         elapsed = time.perf_counter() - started_at
                         return data
 
