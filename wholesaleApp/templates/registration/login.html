@@ -10,7 +10,27 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=20270102">
+    <style>
+        /* Critical login layout fallback: keeps the page usable if static CSS is delayed. */
+        html, body { min-height: 100%; }
+        body.login-page { margin: 0; min-height: 100vh; padding: 28px; display: grid; place-items: center; background: #f3f6fa; color: #172b42; font-family: "DM Sans", "Segoe UI", sans-serif; }
+        .login-shell { width: min(1080px, 100%); min-height: 650px; display: grid; grid-template-columns: 1.02fr .98fr; overflow: hidden; background: #fff; border: 1px solid #e5ebf1; border-radius: 22px; box-shadow: 0 24px 70px rgba(22,48,76,.12); }
+        .login-intro { display: flex; flex-direction: column; padding: 42px 48px 30px; color: #fff; background: linear-gradient(145deg,#153d61,#102b46 55%,#0b2036); }
+        .login-panel { display: flex; flex-direction: column; justify-content: center; padding: 48px 62px 24px; }
+        .login-form-wrap { width: 100%; max-width: 365px; margin: auto; }
+        .brand, .mobile-brand { display: inline-flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; font-size: 22px; font-weight: 800; }
+        .brand-mark, .form-icon { width: 42px; height: 42px; display: inline-grid; place-items: center; border-radius: 12px; color: #fff; background: #1769d2; }
+        .intro-content { max-width: 410px; margin: auto 0; padding: 55px 0 65px; }
+        .intro-content h1 { font-size: clamp(34px,4vw,48px); line-height: 1.12; }
+        .field-group { margin-bottom: 19px; }
+        .field-group label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+        .input-wrap { height: 49px; display: flex; align-items: center; gap: 10px; padding: 0 13px; border: 1px solid #dce5ee; border-radius: 10px; background: #fbfcfe; }
+        .input-wrap input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; }
+        .sign-in-button { width: 100%; min-height: 49px; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; border: 0; border-radius: 10px; background: linear-gradient(100deg,#1769d2,#2186df); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+        .mobile-brand { display: none; color: #102b46; }
+        @media (max-width: 760px) { body.login-page { padding: 14px; } .login-shell { min-height: 0; max-width: 480px; grid-template-columns: 1fr; } .login-intro { display: none; } .login-panel { padding: 34px 26px 18px; } .mobile-brand { display: inline-flex; margin-bottom: 35px; } }
+    </style>
 </head>
 <body class="login-page">
     <main class="login-shell">
