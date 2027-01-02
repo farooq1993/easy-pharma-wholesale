@@ -16,6 +16,28 @@
     .po-total-panel { background:linear-gradient(135deg,#f3f7ff,#fff); border:1px solid #dce7fa; border-radius:12px; padding:12px 16px; min-width:210px; }
     .po-sticky-actions { position:sticky; bottom:0; z-index:20; background:rgba(255,255,255,.96); backdrop-filter:blur(8px); border:1px solid #e5eaf0; border-radius:12px; padding:12px 14px; box-shadow:0 -5px 20px rgba(15,23,42,.06); }
     .po-add-row { white-space:nowrap; }
+    .po-page-heading { display:flex; align-items:flex-start; gap:12px; }
+    .po-page-icon { width:44px; height:44px; flex:0 0 44px; display:grid; place-items:center; border-radius:13px; color:#155eef; background:#eaf1ff; font-size:1.2rem; }
+    .po-step-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:#eef4ff; color:#2457a6; font-size:.75rem; font-weight:700; }
+    .po-entry-card { box-shadow:0 5px 18px rgba(15,23,42,.035); }
+    .po-entry-card .card-header { min-height:58px; }
+    .po-key-hints { background:#f6f8fb; }
+    .po-product-picker { position:relative; min-width:260px; }
+    .po-product-search { padding-left:38px; background:#fff; }
+    .po-product-search-icon { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:#718096; pointer-events:none; z-index:2; }
+    .po-product-options { display:none; position:absolute; top:calc(100% + 5px); left:0; right:0; max-height:270px; overflow:auto; z-index:1050; background:#fff; border:1px solid #dbe3ee; border-radius:11px; box-shadow:0 14px 32px rgba(15,23,42,.16); padding:5px; }
+    .po-product-options.is-open { display:block; }
+    .po-product-option { width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; border:0; border-radius:7px; background:#fff; padding:9px 10px; text-align:left; color:#1e293b; font-size:.86rem; }
+    .po-product-option:hover,.po-product-option.is-active { background:#eef4ff; color:#174ea6; }
+    .po-product-option small { color:#64748b; white-space:nowrap; }
+    .po-product-empty { padding:12px; color:#64748b; font-size:.82rem; }
+    .po-product-selected { color:#0f766e; font-size:.72rem; margin-top:3px; min-height:15px; }
+    #poItemsBody tr { transition:background .12s ease; }
+    #poItemsBody tr:focus-within { background:#f1f6ff; }
+    #poItemsBody .form-control,#poItemsBody .form-select { min-height:43px; }
+    #poItemsBody .po-line-total { font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .po-total-panel { box-shadow:inset 3px 0 0 #2563eb; }
+    .po-shortcut-note { color:#64748b; font-size:.75rem; }
     @media(max-width:767.98px) {
         .po-entry-card .card-body { padding:14px; }
         .po-sticky-actions { margin:0 -2px; }
@@ -23,9 +45,12 @@
         .po-total-panel { width:100%; }
     }
 </style>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h4 class="mb-1">Create Purchase Order</h4><div class="small text-muted">Prepare and review the supplier order before sending. Stock changes only after purchase invoice posting.</div></div>
-    <a href="{% url 'po_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Orders</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="po-page-heading">
+        <div class="po-page-icon"><i class="bi bi-clipboard2-plus"></i></div>
+        <div><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><h4 class="mb-0 fw-bold">Create Purchase Order</h4><span class="po-step-chip"><i class="bi bi-circle-fill" style="font-size:6px"></i> Draft</span></div><div class="small text-muted">Create a supplier order, review quantities and expected rates, then send it for fulfilment.</div></div>
+    </div>
+    <a href="{% url 'po_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Purchase Orders</a>
 </div>
 {% if form_errors %}<div class="alert alert-danger"><div class="fw-semibold mb-1">Please correct the following:</div><ul class="mb-0">{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
 <form method="post" id="poForm" novalidate>{% csrf_token %}
@@ -39,13 +64,13 @@
 </div>
 <div class="card po-entry-card mb-3">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div><div class="fw-semibold"><i class="bi bi-capsule-pill text-primary me-1"></i>Order Items</div><small class="text-muted">Add each medicine once. Enter ordered quantity and expected supplier rate per pack.</small></div>
+        <div><div class="fw-semibold"><i class="bi bi-capsule-pill text-primary me-1"></i>Medicines to Order</div><small class="text-muted">Search a medicine, enter pack quantity and expected purchase rate.</small></div>
         <button type="button" class="btn btn-sm btn-outline-primary po-add-row" id="addRowBtn"><i class="bi bi-plus-lg me-1"></i>Add Medicine <kbd class="ms-1">F2</kbd></button>
     </div>
     <div class="px-3 pt-3"><div class="po-key-hints">
         <span><kbd>Enter</kbd> Next field</span><span><kbd>Shift</kbd> + <kbd>Enter</kbd> Previous field</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> Save Draft</span><span><kbd>F2</kbd> Add medicine</span>
     </div></div>
-    <div class="card-body p-0 pt-2"><div class="table-responsive"><table class="table table-hover align-middle mb-0" id="itemsTable"><thead class="table-light"><tr><th class="ps-3" style="min-width:300px">MEDICINE / PRODUCT</th><th style="min-width:125px">QTY (PACKS)</th><th style="min-width:165px">EXPECTED RATE (₹)</th><th class="text-end" style="min-width:140px">LINE TOTAL</th><th class="text-center" style="width:64px">ACTION</th></tr></thead><tbody id="poItemsBody"></tbody></table></div></div>
+    <div class="card-body p-0 pt-2"><div class="table-responsive"><table class="table table-hover align-middle mb-0" id="itemsTable"><thead class="table-light"><tr><th class="ps-3" style="min-width:330px">MEDICINE / PRODUCT</th><th style="min-width:125px">ORDER QTY</th><th style="min-width:165px">EXPECTED RATE</th><th class="text-end" style="min-width:145px">LINE VALUE</th><th class="text-center" style="width:64px">REMOVE</th></tr></thead><tbody id="poItemsBody"></tbody></table></div></div>
     <div class="card-footer bg-white"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3"><div class="small text-muted"><strong id="itemCount">0</strong> medicine(s) added <span class="d-block">Expected value is calculated automatically.</span></div><div class="po-total-panel text-end"><div class="small text-muted">EXPECTED ORDER VALUE</div><div class="fs-3 fw-bold text-primary" id="grandTotal">₹0.00</div></div></div></div>
 </div>
 <div class="po-sticky-actions d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -81,14 +106,145 @@
 
         const productCell = document.createElement('td');
         productCell.className = 'ps-3';
-        const select = document.createElement('select');
-        select.name = 'product[]';
-        select.className = 'form-select po-entry-field po-product';
-        select.required = true;
-        select.setAttribute('aria-label', 'Medicine for row ' + (id + 1));
-        select.add(new Option('Search / select medicine...', ''));
-        products.forEach(product => select.add(new Option(product.name + (product.pack_size ? ' (' + product.pack_size + ')' : ''), product.id)));
-        select.value = String(data.product || '');
+        const picker = document.createElement('div');
+        picker.className = 'po-product-picker';
+        const searchWrap = document.createElement('div');
+        searchWrap.className = 'position-relative';
+        const searchIcon = document.createElement('i');
+        searchIcon.className = 'bi bi-search po-product-search-icon';
+        const search = document.createElement('input');
+        search.type = 'text';
+        search.className = 'form-control po-entry-field po-product-search';
+        search.placeholder = 'Type medicine name or pack...';
+        search.autocomplete = 'off';
+        search.setAttribute('role', 'combobox');
+        search.setAttribute('aria-autocomplete', 'list');
+        search.setAttribute('aria-expanded', 'false');
+        search.setAttribute('aria-label', 'Search medicine for row ' + (id + 1));
+        const hiddenProduct = document.createElement('input');
+        hiddenProduct.type = 'hidden';
+        hiddenProduct.name = 'product[]';
+        hiddenProduct.className = 'po-product-id';
+        const optionList = document.createElement('div');
+        optionList.className = 'po-product-options';
+        optionList.setAttribute('role', 'listbox');
+        const selectedHint = document.createElement('div');
+        selectedHint.className = 'po-product-selected';
+        picker.append(searchWrap, hiddenProduct, optionList, selectedHint);
+        searchWrap.append(searchIcon, search);
+
+        const initialProduct = products.find(product => String(product.id) === String(data.product || ''));
+        if (initialProduct) {
+            hiddenProduct.value = String(initialProduct.id);
+            search.value = initialProduct.name + (initialProduct.pack_size ? ' (' + initialProduct.pack_size + ')' : '');
+            selectedHint.textContent = '✓ Medicine selected';
+        }
+        let filteredProducts = [];
+        let activeOption = 0;
+
+        function closeOptions() {
+            optionList.classList.remove('is-open');
+            search.setAttribute('aria-expanded', 'false');
+            search.removeAttribute('aria-activedescendant');
+        }
+        function renderOptions() {
+            const term = search.value.trim().toLowerCase();
+            filteredProducts = products.filter(product => {
+                const haystack = (product.name + ' ' + (product.pack_size || '')).toLowerCase();
+                return !term || haystack.includes(term);
+            }).slice(0, 40);
+            activeOption = 0;
+            optionList.replaceChildren();
+            if (!filteredProducts.length) {
+                const empty = document.createElement('div');
+                empty.className = 'po-product-empty';
+                empty.textContent = 'No matching medicine. Check the spelling or add it to Product Master first.';
+                optionList.appendChild(empty);
+            } else {
+                filteredProducts.forEach((product, index) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'po-product-option' + (index === activeOption ? ' is-active' : '');
+                    option.id = 'po-product-option-' + id + '-' + index;
+                    option.setAttribute('role', 'option');
+                    option.setAttribute('aria-selected', index === activeOption ? 'true' : 'false');
+                    const name = document.createElement('span');
+                    name.textContent = product.name;
+                    const pack = document.createElement('small');
+                    pack.textContent = product.pack_size || 'Medicine';
+                    option.append(name, pack);
+                    option.addEventListener('mousedown', event => event.preventDefault());
+                    option.addEventListener('click', () => chooseProduct(product, true));
+                    optionList.appendChild(option);
+                });
+            }
+            optionList.classList.add('is-open');
+            search.setAttribute('aria-expanded', 'true');
+            updateActiveOption();
+        }
+        function updateActiveOption() {
+            const options = optionList.querySelectorAll('.po-product-option');
+            options.forEach((option, index) => {
+                option.classList.toggle('is-active', index === activeOption);
+                option.setAttribute('aria-selected', index === activeOption ? 'true' : 'false');
+            });
+            const active = options[activeOption];
+            if (active) {
+                search.setAttribute('aria-activedescendant', active.id);
+                active.scrollIntoView({block:'nearest'});
+            } else {
+                search.removeAttribute('aria-activedescendant');
+            }
+        }
+        function chooseProduct(product, moveToQty) {
+            hiddenProduct.value = String(product.id);
+            search.value = product.name + (product.pack_size ? ' (' + product.pack_size + ')' : '');
+            selectedHint.textContent = '✓ Medicine selected';
+            closeOptions();
+            recalculate();
+            if (moveToQty) focusField(qty);
+        }
+        search.addEventListener('focus', () => renderOptions());
+        search.addEventListener('input', () => {
+            hiddenProduct.value = '';
+            selectedHint.textContent = '';
+            renderOptions();
+            recalculate();
+        });
+        search.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown' && optionList.classList.contains('is-open')) {
+                event.preventDefault();
+                activeOption = Math.min(activeOption + 1, Math.max(filteredProducts.length - 1, 0));
+                updateActiveOption();
+            } else if (event.key === 'ArrowUp' && optionList.classList.contains('is-open')) {
+                event.preventDefault();
+                activeOption = Math.max(activeOption - 1, 0);
+                updateActiveOption();
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                if (event.shiftKey) {
+                    const previous = row.previousElementSibling;
+                    focusField(previous ? previous.querySelector('.po-rate') : document.getElementById('poDate'));
+                    closeOptions();
+                    return;
+                }
+                if (event.ctrlKey || event.metaKey) {
+                    closeOptions();
+                    if (validateHeaderAndRows()) form.requestSubmit();
+                    return;
+                }
+                if (optionList.classList.contains('is-open') && filteredProducts[activeOption]) {
+                    chooseProduct(filteredProducts[activeOption], true);
+                } else if (hiddenProduct.value) {
+                    focusField(qty);
+                } else {
+                    renderOptions();
+                }
+            } else if (event.key === 'Escape') {
+                closeOptions();
+            }
+        });
+        search.addEventListener('blur', () => setTimeout(closeOptions, 150));
 
         const qtyCell = document.createElement('td');
         const qty = document.createElement('input');
@@ -120,17 +276,13 @@
             focusField(previous?.querySelector('.po-rate') || next?.querySelector('.po-product') || document.getElementById('addRowBtn'));
         });
 
-        productCell.appendChild(select);
+        productCell.appendChild(picker);
         qtyCell.appendChild(qty);
         rateCell.appendChild(rate);
         actionCell.appendChild(remove);
         row.append(productCell, qtyCell, rateCell, totalCell, actionCell);
         body.appendChild(row);
 
-        // Mouse selection and keyboard selection both advance to quantity.
-        select.addEventListener('change', () => {
-            if (select.value) focusField(qty);
-        });
         [qty, rate].forEach(input => input.addEventListener('input', recalculate));
         rate.addEventListener('keydown', event => {
             if (event.key === 'Enter' && event.shiftKey) {
@@ -172,7 +324,7 @@
         const product = row.querySelector('.po-product');
         const qty = row.querySelector('.po-qty');
         const rate = row.querySelector('.po-rate');
-        if (!product.value) { product.focus(); product.reportValidity(); return false; }
+        if (!product.value) { row.querySelector('.po-product-search').focus(); row.querySelector('.po-product-search').reportValidity(); return false; }
         if (!qty.value || !Number.isInteger(Number(qty.value)) || Number(qty.value) <= 0) { qty.focus(); qty.reportValidity(); return false; }
         if (rate.value === '' || !Number.isFinite(Number(rate.value)) || Number(rate.value) < 0) { rate.focus(); rate.reportValidity(); return false; }
         return true;
@@ -184,9 +336,9 @@
         const seen = new Set();
         for (const row of rows) {
             if (!validateRow(row)) return false;
-            const productId = row.querySelector('.po-product').value;
+            const productId = row.querySelector('.po-product-id').value;
             if (seen.has(productId)) {
-                row.querySelector('.po-product').focus();
+                row.querySelector('.po-product-search').focus();
                 alert('Duplicate medicine found. Combine its quantity into one row.');
                 return false;
             }
@@ -195,17 +347,13 @@
         return true;
     }
 
-    function focusFirstProduct() {
-        focusField(body.querySelector('.po-product'));
-    }
-
     document.getElementById('addRowBtn').addEventListener('click', () => addRow({}, true));
 
     // Enter moves forward through the header fields; Shift+Enter goes backwards.
     form.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
         const target = event.target;
-        if (target.matches('button, a, textarea')) return;
+        if (target.matches('button, a, textarea, .po-product-search')) return;
 
         if (event.ctrlKey || event.metaKey) {
             event.preventDefault();
@@ -232,7 +380,7 @@
         if (target.id === 'poDate') {
             event.preventDefault(); focusField(event.shiftKey ? document.getElementById('poSupplier') : body.querySelector('.po-product')); return;
         }
-        if (target.matches('.po-product')) {
+        if (target.matches('.po-product-search')) {
             if (event.shiftKey) {
                 event.preventDefault();
                 const previous = target.closest('tr').previousElementSibling;
