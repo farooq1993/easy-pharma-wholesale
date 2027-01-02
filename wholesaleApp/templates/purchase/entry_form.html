@@ -2515,6 +2515,20 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
     }
 
+    // Copy the photo captured by the device camera into the same input used by AI scanning.
+    document.getElementById('scanCameraInput')?.addEventListener('change', function () {
+        if (!this.files || !this.files.length) return;
+        const fileInput = document.getElementById('scanFileInput');
+        const transfer = new DataTransfer();
+        transfer.items.add(this.files[0]);
+        fileInput.files = transfer.files;
+        document.getElementById('scanSelectedFileName').textContent = 'Camera photo selected: ' + this.files[0].name;
+    });
+    document.getElementById('scanFileInput')?.addEventListener('change', function () {
+        const file = this.files && this.files[0];
+        document.getElementById('scanSelectedFileName').textContent = file ? 'Selected: ' + file.name : '';
+    });
+
     function processBillScan() {
         const fileInput = document.getElementById('scanFileInput');
         const formData = new FormData();
@@ -3028,8 +3042,18 @@ function getScannedRowAmounts(item, idx) {
                     <div id="scanStep1Controls" class="row g-4 mb-3">
                         <div class="col-md-6 border-end">
                             <label class="form-label text-muted small fw-bold"><i class="bi bi-upload me-1"></i> Upload Invoice Image or PDF</label>
-                            <input type="file" id="scanFileInput" class="form-control form-control-lg" accept="image/*,application/pdf" capture="environment">
-                            <div class="form-text extra-small text-muted">Supports JPG, PNG, WEBP, or PDF invoice files. Camera capture supported on mobile.</div>
+                            <input type="file" id="scanFileInput" class="form-control" accept="image/*,application/pdf">
+                            <input type="file" id="scanCameraInput" class="d-none" accept="image/*" capture="environment">
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="document.getElementById('scanFileInput').click()">
+                                    <i class="bi bi-folder2-open me-1"></i> Choose File / PDF
+                                </button>
+                                <button type="button" class="btn btn-outline-success btn-sm" onclick="document.getElementById('scanCameraInput').click()">
+                                    <i class="bi bi-camera-fill me-1"></i> Take Photo
+                                </button>
+                            </div>
+                            <div class="form-text extra-small text-muted">Upload an existing JPG, PNG, WEBP or PDF, or take a new invoice photo directly using your device camera.</div>
+                            <div id="scanSelectedFileName" class="small text-success mt-2" aria-live="polite"></div>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
                             <div class="small text-muted">
