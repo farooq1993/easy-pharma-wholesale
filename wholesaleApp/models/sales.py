@@ -95,11 +95,22 @@ class SalesReturn(TenantModel):
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Taxable / Credit Value (₹)")
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="Original Invoice Discount Allocated (₹)")
     gst_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="GST Amount (₹)")
+    tax_reference_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="Non-adjustable GST Reference (₹)")
     cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="CGST (₹)")
     sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="SGST (₹)")
     igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="IGST (₹)")
     net_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Credit Note Total (₹)")
     gstin_snapshot = models.CharField(max_length=15, blank=True, default="")
+    delivery_challan_number = models.CharField(max_length=80, blank=True, default="")
+    settlement_mode = models.CharField(
+        max_length=20,
+        choices=(
+            ('CUSTOMER_ACCOUNT', 'Credit customer account'),
+            ('CASH_REFUND', 'Cash refund'),
+            ('BANK_REFUND', 'Bank / UPI refund'),
+        ),
+        default='CUSTOMER_ACCOUNT',
+    )
     gst_adjustment_allowed = models.BooleanField(default=False, verbose_name="Output GST Adjustment Allowed")
     gst_adjustment_note = models.CharField(max_length=255, blank=True, default="")
     recipient_itc_compliance_confirmed = models.BooleanField(
@@ -153,6 +164,7 @@ class SalesReturnItem(TenantModel):
     taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     gst_rate_snapshot = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     gst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tax_reference_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
