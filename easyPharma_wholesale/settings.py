@@ -140,11 +140,17 @@ else:
     }
 
 # Cache configuration.
-# Set REDIS_URL in Vercel (managed Redis/Upstash) to enable shared production cache.
-# Local development uses LocMemCache when REDIS_URL is not configured.
+# Production (Vercel) uses the managed Redis/Upstash cache when REDIS_URL is set.
+# Local development defaults to process-local memory cache, even if a production
+# REDIS_URL exists in a copied .env file. Set CACHE_USE_REDIS=True only when
+# intentionally testing a local/remote Redis instance.
 REDIS_URL = os.environ.get('REDIS_URL', '').strip()
+CACHE_USE_REDIS = os.environ.get(
+    'CACHE_USE_REDIS',
+    'true' if IS_PRODUCTION else 'false',
+).lower() in ('1', 'true', 'yes')
 
-if REDIS_URL:
+if REDIS_URL and CACHE_USE_REDIS:
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.redis.RedisCache',
