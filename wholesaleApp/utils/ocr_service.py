@@ -6,6 +6,7 @@ import time
 
 import requests
 from django.conf import settings
+from pathlib import Path
 
 ALLOWED_MIME_TYPES = {
     "image/jpeg", "image/png", "image/webp", "application/pdf",
@@ -153,4 +154,4 @@ Schema:
                         continue
                     raise RuntimeError(f"Could not read this bill with Gemini: {last_error}") from exc
 
-    raise RuntimeError(f"Could not read this bill with Gemini: {last_error}")
+    raise RuntimeError(f"Could not read this bill : {last_error}")
