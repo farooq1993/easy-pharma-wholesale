@@ -215,7 +215,10 @@
             <div class="col-6 text-end">
                 <div class="d-flex justify-content-end align-items-start gap-3">
                     <!-- QR Code -->
-                    <div class="qr-code-box" id="qr-code-container" style="flex-shrink: 0;"></div>
+                    <div class="text-center" style="flex-shrink:0;">
+                        <div class="qr-code-box" id="qr-code-container"></div>
+                        <div class="small fw-bold mt-1">{% if upi_payment_enabled %}SCAN TO PAY{% else %}INVOICE QR{% endif %}</div>
+                    </div>
                     
                     <!-- Invoice Details -->
                     <div>
@@ -375,6 +378,19 @@
                     Amount in Words: <span class="text-primary text-capitalize font-monospace" style="font-size: 10px;">{{ net_amount_words }}</span>
                 </div>
                 
+                {% if tenant.bank_account_name or tenant.bank_name or tenant.bank_account_number or tenant.bank_ifsc or tenant.upi_id %}
+                <div class="border rounded p-2 mt-2" style="font-size:8.5px;">
+                    <strong class="text-uppercase">Bank / Digital Payment Details</strong><br>
+                    {% if tenant.bank_account_name %}<strong>Account Name:</strong> {{ tenant.bank_account_name }}{% endif %}
+                    {% if tenant.bank_name %} | <strong>Bank:</strong> {{ tenant.bank_name }}{% endif %}
+                    {% if tenant.bank_account_number %}<br><strong>A/C No:</strong> {{ tenant.bank_account_number }}{% endif %}
+                    {% if tenant.bank_ifsc %} | <strong>IFSC:</strong> {{ tenant.bank_ifsc }}{% endif %}
+                    {% if tenant.bank_branch %} | <strong>Branch:</strong> {{ tenant.bank_branch }}{% endif %}
+                    {% if tenant.upi_id %}<br><strong>UPI ID:</strong> {{ tenant.upi_id }}{% endif %}
+                    {% if upi_payment_enabled %}<br><strong class="text-success">Scan UPI QR to pay this invoice using GPay, PhonePe, BHIM or another UPI app.</strong>{% endif %}
+                </div>
+                {% endif %}
+
                 <div class="legal-text">
                     <strong>Terms & Conditions:</strong><br>
                     1. Goods once sold will not be returned or exchanged under any circumstances.<br>
@@ -444,7 +460,7 @@
 <script>
     // Generate QR Code with invoice details
     document.addEventListener('DOMContentLoaded', function() {
-        var qrData = "Invoice: {{ invoice.invoice_number }}\nDate: {{ invoice.invoice_date|date:'d-m-Y' }}\n{% if customer %}Customer: {{ customer.name }}\n{% endif %}{% for det in item_details %}{{ det.product_name }} x {{ det.qty }}{% if not forloop.last %}, {% endif %}{% endfor %}\nTotal: Rs.{{ invoice.net_amount }}";
+        var qrData = "{{ qr_data|escapejs }}";
         
         var qrContainer = document.getElementById('qr-code-container');
         if (qrContainer && typeof QRCode !== 'undefined') {
