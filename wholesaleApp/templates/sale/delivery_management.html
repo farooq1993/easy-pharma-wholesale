@@ -51,9 +51,10 @@
   </div>
 
   <div class="row g-3 mb-3">
-    <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4"><div class="card-body"><div class="text-muted small">Today's Orders</div><div class="fs-3 fw-bold">{{ orders|length }}</div></div></div></div>
-    <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4"><div class="card-body"><div class="text-muted small">Pending</div><div class="fs-3 fw-bold text-warning">{% with pending_count=0 %}{% for order in orders %}{% if order.status == 'Pending' %}{% endif %}{% endfor %}{{ pending_count }}{% endwith %}</div></div></div></div>
-    <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4"><div class="card-body"><div class="text-muted small">Completed / Cancelled</div><div class="fs-3 fw-bold text-success">Update status below</div></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Today's Orders</div><div class="fs-3 fw-bold">{{ total_orders_count }}</div></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Pending Orders</div><div class="fs-3 fw-bold text-warning">{{ pending_orders_count }}</div></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Completed</div><div class="fs-3 fw-bold text-success">{{ completed_orders_count }}</div></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Cancelled</div><div class="fs-3 fw-bold text-danger">{{ cancelled_orders_count }}</div></div></div></div>
   </div>
 
   <div class="card border-0 shadow-sm rounded-4">
