@@ -1607,17 +1607,38 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
     function resolveExpiryDate(expiryText) {
         if (!expiryText) return null;
-        const clean = expiryText.replace(/\\D/g, '');
+
+        const value = String(expiryText).trim();
+
+        // OCR/backend may already normalize expiry to ISO YYYY-MM-DD.
+        // Preserve valid ISO dates instead of treating them as MM/YYYY.
+        const isoMatch = value.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);
+        if (isoMatch) {
+            const year = Number(isoMatch[1]);
+            const month = Number(isoMatch[2]);
+            const day = Number(isoMatch[3]);
+            const parsed = new Date(year, month - 1, day);
+            if (
+                year >= 2000 && year <= 2099 &&
+                month >= 1 && month <= 12 &&
+                parsed.getFullYear() === year &&
+                parsed.getMonth() === month - 1 &&
+                parsed.getDate() === day
+            ) {
+                return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+            }
+            return null;
+        }
+
+        // Accept pharmacy invoice expiry formats MM/YY and MM/YYYY.
+        const clean = value.replace(/\\D/g, '');
         if (clean.length !== 4 && clean.length !== 6) return null;
         const month = parseInt(clean.slice(0, 2), 10);
         if (!Number.isInteger(month) || month < 1 || month > 12) return null;
-        let year;
-        if (clean.length === 6) {
-            year = parseInt(clean.slice(2, 6), 10);
-            if (year < 2000 || year > 2099) return null;
-        } else {
-            year = 2000 + parseInt(clean.slice(2, 4), 10);
-        }
+        const year = clean.length === 6
+            ? parseInt(clean.slice(2, 6), 10)
+            : 2000 + parseInt(clean.slice(2, 4), 10);
+        if (year < 2000 || year > 2099) return null;
         const lastDay = new Date(year, month, 0).getDate();
         return year + '-' + String(month).padStart(2, '0') + '-' + String(lastDay).padStart(2, '0');
     }
