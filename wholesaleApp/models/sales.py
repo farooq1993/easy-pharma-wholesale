@@ -176,6 +176,7 @@ class SalesReturnItem(TenantModel):
     stock_disposition = models.CharField(
         max_length=12, choices=STOCK_DISPOSITION_CHOICES, default='QUARANTINE',
     )
+    qc_approved = models.BooleanField(default=False, verbose_name="QC Approved for Saleable Stock")
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Total (₹)")
 
     def __str__(self):
