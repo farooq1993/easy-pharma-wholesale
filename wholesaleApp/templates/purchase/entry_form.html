@@ -2766,8 +2766,9 @@ function getScannedRowAmounts(item, idx) {
         const discPct = Math.max(0, Number(item.discount_percent) || 0);
         const gstPct = Math.max(0, Number(item.gst_rate) || 0);
         const mrp = Math.max(0, Number(item.mrp) || 0);
-        const wrate = Math.max(0, Number(item.wholesale_rate) || 0);
-        const srate = Math.max(0, Number(item.sale_rate) || 0);
+        const calculatedCost = prate * (1 - discPct / 100);
+        const wrate = Math.max(0, Number(item.wholesale_rate) || Number((calculatedCost * 1.10).toFixed(2)));
+        const srate = Math.max(0, Number(item.sale_rate) || Number((calculatedCost * 1.20).toFixed(2)));
         const purchaseUnit = 'STRIP';
         const freeUnit = 'STRIP';
         const gross = qty * prate;
