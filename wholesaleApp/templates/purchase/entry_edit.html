@@ -525,7 +525,8 @@
                     </div>
                 </div>
 
-                <!-- Deal & Effective Cost Analysis -->
+                {% if can_view_sensitive_pricing %}
+<!-- Deal & Effective Cost Analysis -->
                 <div class="row g-3 mb-4">
                     <div class="col-md-4">
                         <div class="card border-0 shadow-sm rounded-3 h-100 bg-white">
@@ -556,6 +557,9 @@
                     </div>
                 </div>
 
+                
+{% endif %}
+
                 <!-- 3 Selling Rates + MRP Cards -->
                 <!-- 3 Selling Rates + MRP Cards -->
                 <h6 class="fw-bold text-dark text-uppercase small tracking-wider mb-2">
@@ -574,7 +578,8 @@
                                     <span class="input-group-text bg-light border-end-0">₹</span>
                                     <input type="number" id="modalRateA" class="form-control text-end fw-bold" step="0.01" min="0" placeholder="0.00" oninput="calcModalMargins()">
                                 </div>
-                                <div class="bg-light p-2 rounded-2 border">
+                                {% if can_view_sensitive_pricing %}
+<div class="bg-light p-2 rounded-2 border">
                                     <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.75rem;">
                                         <span class="text-muted fw-semibold" title="Markup on Purchase Cost: (Rate - Cost) / Cost">Profit / Markup:</span>
                                         <span class="badge bg-success-subtle text-success fw-bold" id="markupRateA">+0.0%</span>
@@ -590,6 +595,7 @@
                                 </div>
                             </div>
                         </div>
+{% endif %}
                     </div>
 
                     <!-- Rate B (Wholesale Rate) -->
@@ -604,7 +610,8 @@
                                     <span class="input-group-text bg-light border-end-0">₹</span>
                                     <input type="number" id="modalRateB" class="form-control text-end fw-bold" step="0.01" min="0" placeholder="0.00" oninput="calcModalMargins()">
                                 </div>
-                                <div class="bg-light p-2 rounded-2 border">
+                                {% if can_view_sensitive_pricing %}
+<div class="bg-light p-2 rounded-2 border">
                                     <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.75rem;">
                                         <span class="text-muted fw-semibold" title="Markup on Purchase Cost">Profit / Markup:</span>
                                         <span class="badge bg-info-subtle text-info fw-bold" id="markupRateB">+0.0%</span>
@@ -620,6 +627,7 @@
                                 </div>
                             </div>
                         </div>
+{% endif %}
                     </div>
 
                     <!-- Rate C (Special Rate) -->
@@ -634,7 +642,8 @@
                                     <span class="input-group-text bg-light border-end-0">₹</span>
                                     <input type="number" id="modalRateC" class="form-control text-end fw-bold" step="0.01" min="0" placeholder="0.00" oninput="calcModalMargins()">
                                 </div>
-                                <div class="bg-light p-2 rounded-2 border">
+                                {% if can_view_sensitive_pricing %}
+<div class="bg-light p-2 rounded-2 border">
                                     <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.75rem;">
                                         <span class="text-muted fw-semibold" title="Markup on Purchase Cost">Profit / Markup:</span>
                                         <span class="badge bg-success-subtle text-success fw-bold" id="markupRateC">+0.0%</span>
@@ -650,6 +659,7 @@
                                 </div>
                             </div>
                         </div>
+{% endif %}
                     </div>
 
                     <!-- MRP Card -->
@@ -664,7 +674,8 @@
                                     <span class="input-group-text bg-light border-end-0">₹</span>
                                     <input type="number" id="modalMrp" class="form-control text-end fw-bold" step="0.01" min="0" placeholder="0.00" oninput="calcModalMargins()">
                                 </div>
-                                <div class="bg-light p-2 rounded-2 border">
+                                {% if can_view_sensitive_pricing %}
+<div class="bg-light p-2 rounded-2 border">
                                     <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.75rem;">
                                         <span class="text-muted fw-semibold" title="Chemist Margin on MRP: (MRP - Rate A) / MRP">Retailer Margin:</span>
                                         <span class="badge bg-dark-subtle text-dark fw-bold" id="marginRetailer">0.0%</span>
@@ -680,7 +691,22 @@
                                 </div>
                             </div>
                         </div>
+{% endif %}
                     </div>
+                </div>
+
+                                <!-- Selling price helper: gross margin formula -->
+                <div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-3">
+                    <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-calculator text-primary fs-5"></i><div class="fw-bold text-dark">Selling Rate Calculator</div></div>
+                    <p class="small text-muted mb-2">Formula: Selling Rate = Effective Cost ÷ (1 − Target Margin% ÷ 100).</p>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate A Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginA" min="0" max="99.99" step="0.1" value="15"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate B Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginB" min="0" max="99.99" step="0.1" value="8"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate C Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginC" min="0" max="99.99" step="0.1" value="10"></div>
+                        <div class="col-6 col-md-3"><button type="button" class="btn btn-primary btn-sm w-100" onclick="calculateSuggestedSellingRates()">Calculate Rates</button></div>
+                    </div>
+                    <div id="suggestedRateResult" class="small text-primary fw-semibold mt-2" aria-live="polite">Enter target margins and calculate suggested selling rates.</div>
+                    <div class="small text-muted mt-1">You can adjust suggested rates manually. Review MRP and your pricing policy before applying.</div>
                 </div>
 
                 <!-- Last Purchase Benchmark Card -->
@@ -1559,6 +1585,34 @@
     // ==================== BATCH PRICING & MARGIN INTELLIGENCE ====================
     let modalHistoryRates = null;
 
+    function calculateSuggestedSellingRates() {
+        const displayedCost = parseFloat(document.getElementById("modalEffectiveCostDisp")?.textContent) || 0;
+        const prodId = document.getElementById("entryProdId")?.value || "";
+        const product = productCatalog[prodId] || {};
+        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "STRIP";
+        const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
+        const stripsPerBox = Math.max(1, parseInt(product.stripsPerBox, 10) || 1);
+        const paidQty = parseFloat(document.getElementById("entryQty")?.value) || 0;
+        const freeQty = parseFloat(document.getElementById("entryFree")?.value) || 0;
+        const purchaseFactor = purchaseUnit === "BOX" ? stripsPerBox : 1;
+        const freeFactor = freeUnit === "BOX" ? stripsPerBox : 1;
+        const baseStockQty = paidQty * purchaseFactor + freeQty * freeFactor;
+        const enteredPurchaseRate = parseFloat(document.getElementById("entryPrate")?.value) || 0;
+        const discountPct = parseFloat(document.getElementById("entryDiscPct")?.value) || 0;
+        const effectiveCost = displayedCost > 0 ? displayedCost :
+            (baseStockQty > 0 ? (paidQty * enteredPurchaseRate * (1 - discountPct / 100)) / baseStockQty : 0);
+        if (effectiveCost <= 0) { showToast("Enter purchase rate, quantity and free quantity first.", "warning"); return; }
+        const getRate = id => { const margin = parseFloat(document.getElementById(id)?.value); if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null; return effectiveCost / (1 - margin / 100); };
+        const a = getRate("targetMarginA"), b = getRate("targetMarginB"), c = getRate("targetMarginC");
+        if ([a,b,c].some(value => value === null)) { showToast("Target margin must be between 0 and 99.9%.", "warning"); return; }
+        document.getElementById("modalRateA").value = a.toFixed(2);
+        document.getElementById("modalRateB").value = b.toFixed(2);
+        document.getElementById("modalRateC").value = c.toFixed(2);
+        const mrp = parseFloat(document.getElementById("modalMrp").value) || 0;
+        const warning = mrp > 0 && a > mrp ? " Rate A is above MRP; please review." : "";
+        document.getElementById("suggestedRateResult").textContent = "Suggested: A ₹" + a.toFixed(2) + " | B ₹" + b.toFixed(2) + " | C ₹" + c.toFixed(2) + "." + warning;
+        calcModalMargins();
+    }
     function openBatchPricingModal() {
         const prodId = document.getElementById("entryProdId").value;
 
@@ -1583,18 +1637,23 @@
         const rateC = parseFloat(document.getElementById("entryRateC").value) || 0;
         const mrp = parseFloat(document.getElementById("entryMrp").value) || 0;
 
-        document.getElementById("modalPurRateDisp").textContent = prate.toFixed(2);
-        document.getElementById("modalDiscBadge").textContent = `Disc: ${disc.toFixed(2)}%`;
-        document.getElementById("modalDealDisp").textContent = `${qty} + ${free}`;
+        const purRateDisplay = document.getElementById("modalPurRateDisp");
+        if (purRateDisplay) purRateDisplay.textContent = prate.toFixed(2);
+        const discBadge = document.getElementById("modalDiscBadge");
+        if (discBadge) discBadge.textContent = `Disc: ${disc.toFixed(2)}%`;
+        const dealDisplay = document.getElementById("modalDealDisp");
+        if (dealDisplay) dealDisplay.textContent = `${qty} + ${free}`;
 
         const totalQty = qty + free;
         const dealBonus = totalQty > 0 && free > 0 ? ((free / totalQty) * 100).toFixed(1) : "0.0";
-        document.getElementById("modalDealBonusBadge").textContent = `Deal Bonus: ${dealBonus}% Free`;
+        const dealBonusBadge = document.getElementById("modalDealBonusBadge");
+        if (dealBonusBadge) dealBonusBadge.textContent = `Deal Bonus: ${dealBonus}% Free`;
 
         // Effective Cost calculation
         const netCostAfterDisc = prate * (1 - (disc / 100));
         const effectiveCost = totalQty > 0 ? ((qty * netCostAfterDisc) / totalQty) : netCostAfterDisc;
-        document.getElementById("modalEffectiveCostDisp").textContent = effectiveCost.toFixed(2);
+        const effectiveCostDisplay = document.getElementById("modalEffectiveCostDisp");
+        if (effectiveCostDisplay) effectiveCostDisplay.textContent = effectiveCost.toFixed(2);
 
         // Pre-fill rate inputs
         document.getElementById("modalRateA").value = srate > 0 ? srate.toFixed(2) : (effectiveCost > 0 ? (effectiveCost * 1.15).toFixed(2) : (prate * 1.15).toFixed(2));
@@ -1636,7 +1695,8 @@
     }
 
     function calcModalMargins() {
-        const effCost = parseFloat(document.getElementById("modalEffectiveCostDisp").textContent) || 0;
+        const effectiveCostElement = document.getElementById("modalEffectiveCostDisp");
+        const effCost = parseFloat(effectiveCostElement?.textContent) || 0;
         const rateA = parseFloat(document.getElementById("modalRateA").value) || 0;
         const rateB = parseFloat(document.getElementById("modalRateB").value) || 0;
         const rateC = parseFloat(document.getElementById("modalRateC").value) || 0;
