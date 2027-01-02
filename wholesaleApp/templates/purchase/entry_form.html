@@ -2391,6 +2391,13 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         .then(data => {
             if (data.status === "success") {
                 const prodId = String(data.id);
+                if (activeMissingScannedIndex !== null && scannedItemRows[activeMissingScannedIndex]) {
+                    const scanned = scannedItemRows[activeMissingScannedIndex];
+                    scanned.product_id = data.id;
+                    scanned.is_missing_master = false;
+                    scanned.product_name = data.name;
+                    scanned.pack_size = data.pack_size || scanned.pack_size;
+                }
                 productCatalog[prodId] = {
                     name: data.name,
                     pack: data.pack_size,
@@ -2420,6 +2427,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     if (bsModal) bsModal.hide();
                 }
                 showToast(`Product "${data.name}" ${editId ? 'updated' : 'added'} successfully!`, "success");
+                if (activeMissingScannedIndex !== null) {
+                    activeMissingScannedIndex = null;
+                    renderMissingScannedProducts();
+                    renderScannedPreviewTable();
+                    return;
+                }
                 document.getElementById("entryBatch").focus();
             } else {
                 showToast(data.message || "Error saving product.", "danger");
@@ -2541,16 +2554,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                 if (dueEl) dueEl.value = data.due_date || '';
                 if (payModeEl) payModeEl.value = data.payment_mode || '';
 
-                // Show Missing Master Alert if any items were not matched
-                const missingAlert = document.getElementById('previewMissingAlert');
-                const missingCountSpan = document.getElementById('previewMissingCount');
-                if (data.missing_count && data.missing_count > 0) {
-                    if (missingCountSpan) missingCountSpan.textContent = data.missing_count;
-                    if (missingAlert) missingAlert.classList.remove('d-none');
-                } else if (missingAlert) {
-                    missingAlert.classList.add('d-none');
-                }
-
+                renderMissingScannedProducts();
                 renderScannedPreviewTable();
                 setScanStep(2);
                 showToast(`Bill scanned! Found ${scannedItemRows.length} items. Review and confirm below.`, "success");
@@ -2563,6 +2567,52 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             if (scanControls) scanControls.classList.remove('d-none');
             showToast("Scan error: " + err, "danger");
         });
+    }
+
+    let activeMissingScannedIndex = null;
+
+    function renderMissingScannedProducts() {
+        const alert = document.getElementById('previewMissingAlert');
+        const count = document.getElementById('previewMissingCount');
+        const list = document.getElementById('previewMissingProducts');
+        const missing = scannedItemRows
+            .map((item, index) => ({ item, index }))
+            .filter(entry => !entry.item.product_id || entry.item.is_missing_master);
+        if (count) count.textContent = missing.length;
+        if (!list || !alert) return;
+        list.innerHTML = '';
+        missing.forEach(({ item, index }) => {
+            const row = document.createElement('div');
+            row.className = 'd-flex align-items-center justify-content-between gap-2 bg-white border rounded-2 px-3 py-2';
+            const details = document.createElement('div');
+            details.className = 'text-dark';
+            const name = document.createElement('div');
+            name.className = 'fw-semibold';
+            name.textContent = item.product_name || 'Unnamed invoice item';
+            const pack = document.createElement('div');
+            pack.className = 'text-muted';
+            pack.textContent = item.pack_size ? 'Pack: ' + item.pack_size : 'Packing not detected';
+            details.append(name, pack);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-warning text-dark fw-semibold text-nowrap';
+            button.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Quick Add';
+            button.addEventListener('click', () => openMissingScannedProductModal(index));
+            row.append(details, button);
+            list.appendChild(row);
+        });
+        alert.classList.toggle('d-none', missing.length === 0);
+    }
+
+    function openMissingScannedProductModal(index) {
+        const item = scannedItemRows[index];
+        if (!item) return;
+        activeMissingScannedIndex = index;
+        openProductModal();
+        document.getElementById('prodName').value = item.product_name || '';
+        document.getElementById('prodPack').value = item.pack_size || '';
+        const hsn = document.getElementById('prodHsn');
+        if (hsn) hsn.value = item.hsn_code || '';
     }
 
     function renderScannedPreviewTable() {
@@ -2937,16 +2987,14 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
                 <!-- STEP 2: AI Preview Window (Matching Screenshot) -->
                 <div id="scanStep2Body" class="d-none">
-                    <!-- Missing Master Alert Notification Banner -->
-                    <div id="previewMissingAlert" class="alert alert-warning border-warning d-flex align-items-center justify-content-between py-2 px-3 mb-3 rounded-3 small d-none">
-                        <div>
-                            <i class="bi bi-exclamation-triangle-fill text-warning me-2 fs-6"></i>
-                            <strong><span id="previewMissingCount">0</span> Products missing in Master Catalog!</strong>
-                            <span class="text-muted ms-1">They will be auto-registered with default GST & Pack size.</span>
+                    <!-- Missing products are added individually to Product Master by the user. -->
+                    <div id="previewMissingAlert" class="alert alert-warning border-warning py-3 px-3 mb-3 rounded-3 small d-none">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+                            <strong><span id="previewMissingCount">0</span> products missing in Product Master</strong>
+                            <span class="text-muted">Add each product before loading the purchase.</span>
                         </div>
-                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3" onclick="openProductModal()">
-                            <i class="bi bi-plus-circle me-1"></i> Quick Add Product
-                        </button>
+                        <div id="previewMissingProducts" class="d-flex flex-column gap-2"></div>
                     </div>
 
                     <!-- Header Inputs: Supplier, Invoice No, Date, Payment Mode -->
