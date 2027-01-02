@@ -12,6 +12,7 @@ from wholesaleApp.views.purchase_views import (
     purchase_entry_print,
     purchase_bill_attachment,
     get_product_details,
+    po_last_purchase_rate,
     supplier_payment_list,
     supplier_payment_create,
     supplier_payment_delete,
@@ -54,6 +55,7 @@ urlpatterns = [
     path('purchase/return/<int:pk>/delete/', purchase_return_delete, name='purchase_return_delete'),
 
     # API endpoints
+    path('api/purchase-order/last-purchase-rate/', po_last_purchase_rate, name='po_last_purchase_rate'),
     path('api/product/<int:pk>/details/', get_product_details, name='api_product_details'),
     path('api/purchase/scan-bill/', scan_purchase_bill, name='scan_purchase_bill'),
     path('api/purchase/check-invoice-number/', check_purchase_invoice_number, name='check_purchase_invoice_number'),
