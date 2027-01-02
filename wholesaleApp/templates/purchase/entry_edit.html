@@ -100,6 +100,18 @@
 </style>
 
 <script>
+    // Bootstrap modal helper shared with Purchase Entry create page.
+    function getBSModal(elementId) {
+        const el = typeof elementId === 'string' ? document.getElementById(elementId) : elementId;
+        if (!el) return null;
+        const bs = window.bootstrap || (typeof bootstrap !== 'undefined' ? bootstrap : null);
+        if (bs && bs.Modal) {
+            return bs.Modal.getInstance(el) || new bs.Modal(el);
+        }
+        return null;
+    }
+
+
     // Automatically collapse sidebar when purchase edit page opens for wide-screen entry
     document.body.classList.add("sidebar-collapsed");
 </script>
