@@ -2805,6 +2805,45 @@ function getScannedRowAmounts(item, idx) {
     }
 
     function applyScannedBillToInvoice() {
+        // Validate every matched preview row before inserting anything. Previously
+        // rows with missing expiry were silently skipped while valid rows loaded.
+        const validationErrors = [];
+        let firstInvalidField = null;
+        scannedItemRows.forEach((item, idx) => {
+            if (!item.product_id || !productCatalog[item.product_id]) return;
+            const fields = {
+                batch: document.getElementById(`scannedBatch-${idx}`),
+                expiry: document.getElementById(`scannedExpiry-${idx}`),
+                qty: document.getElementById(`scannedQty-${idx}`),
+                prate: document.getElementById(`scannedPrate-${idx}`),
+                mrp: document.getElementById(`scannedMrp-${idx}`),
+                gst: document.getElementById(`scannedGst-${idx}`)
+            };
+            const missing = [];
+            if (!fields.batch?.value.trim()) missing.push("batch number");
+            if (!fields.expiry?.value.trim() || fields.expiry.value.trim().toUpperCase() === "MM/YY") missing.push("expiry date");
+            if (!fields.qty?.value || Number(fields.qty.value) <= 0) missing.push("quantity");
+            if (!fields.prate?.value || Number(fields.prate.value) <= 0) missing.push("purchase rate");
+            if (!fields.mrp?.value || Number(fields.mrp.value) <= 0) missing.push("MRP");
+            if (!fields.gst?.value || Number(fields.gst.value) < 0) missing.push("GST");
+            if (missing.length) {
+                validationErrors.push(`${item.product_name}: ${missing.join(", ")}`);
+                if (!firstInvalidField) {
+                    firstInvalidField = missing.includes("expiry date") ? fields.expiry :
+                        missing.includes("batch number") ? fields.batch :
+                        missing.includes("quantity") ? fields.qty :
+                        missing.includes("purchase rate") ? fields.prate :
+                        missing.includes("MRP") ? fields.mrp : fields.gst;
+                }
+            }
+        });
+        if (validationErrors.length) {
+            showToast(`Please complete ${validationErrors.length} product row(s): ${validationErrors.slice(0, 2).join("; ")}`, "warning");
+            firstInvalidField?.focus();
+            firstInvalidField?.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+
         setScanStep(3);
 
         const suppNameEl = document.getElementById('previewSupplierName');
@@ -2860,14 +2899,8 @@ function getScannedRowAmounts(item, idx) {
             const mrp = mrpInput ? (mrpInput.value === '' ? 0 : parseFloat(mrpInput.value)) : (item.mrp ?? 0);
             const gst = gstInput ? (gstInput.value === '' ? null : parseFloat(gstInput.value)) : item.gst_rate;
 
-            if (!item.product_id || !productCatalog[item.product_id]) {
-                showToast('Product not matched: ' + prodName + '. Add it to Product Master before loading this row.', 'warning');
-                return;
-            }
-            if (!batchNo || !expiryDate || !qty || prate <= 0 || mrp <= 0 || gst === null || gst === undefined || Number.isNaN(gst)) {
-                showToast('Complete batch, expiry, quantity, purchase rate, MRP and GST for ' + prodName + ' before loading it.', 'warning');
-                return;
-            }
+            // Missing-master products remain in the warning panel and are not loaded.
+            if (!item.product_id || !productCatalog[item.product_id]) return;
             const inserted = insertScannedRowToTable({
                 product_id: item.product_id,
                 product_name: prodName,
