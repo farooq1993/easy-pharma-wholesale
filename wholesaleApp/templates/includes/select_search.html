@@ -1,0 +1,217 @@
+<style>
+.ss-panel { position: fixed; z-index: 2000; display: flex; flex-direction: column; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 14px 32px rgba(15,23,42,.18); overflow: hidden; }
+.ss-search { padding: 6px; border-bottom: 1px solid #e2e8f0; flex: none; }
+.ss-list { overflow-y: auto; margin: 0; padding: 4px; list-style: none; min-height: 0; }
+.ss-list li { padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: .9rem; color: #1e293b; overflow-wrap: anywhere; }
+.ss-list li.ss-active { background: #2563eb; color: #fff; }
+.ss-list li[aria-selected="true"]:not(.ss-active) { background: #eff6ff; font-weight: 700; }
+.ss-list li[aria-disabled="true"] { opacity: .45; cursor: default; }
+.ss-list li.ss-group, .ss-list li.ss-none { cursor: default; font-size: .75rem; font-weight: 700; color: #64748b; text-transform: uppercase; }
+</style>
+<script>
+/* Adds a search box to every dropdown. The real <select> stays in the page and keeps its
+   value, validation and change events; only its option list is replaced.
+   Add data-no-search to a <select> to keep the browser's own list. */
+(function () {
+    const DEBOUNCE_MS = 200;
+    let select = null, panel = null, input = null, list = null, timer = null, items = [], active = -1, touch = null;
+
+    const usable = el => el && el.tagName === 'SELECT' && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-no-search');
+
+    function close(refocus) {
+        if (!panel) return;
+        clearTimeout(timer);
+        timer = null;
+        const el = select;
+        panel.remove();
+        panel = input = list = select = null;
+        el.removeAttribute('aria-expanded');
+        if (refocus) el.focus();
+    }
+
+    function place() {
+        if (!panel) return;
+        const r = select.getBoundingClientRect();
+        const view = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        if (!r.width || r.bottom < 0 || r.top > view) return close(false);
+        const width = Math.min(Math.max(r.width, 230), window.innerWidth - 16);
+        const below = view - r.bottom - 8, above = r.top - 8;
+        const up = below < 240 && above > below;
+        panel.style.width = width + 'px';
+        panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + 'px';
+        panel.style.maxHeight = Math.max(140, Math.min(320, up ? above : below)) + 'px';
+        panel.style.top = up ? 'auto' : (r.bottom + 4) + 'px';
+        panel.style.bottom = up ? (window.innerHeight - r.top + 4) + 'px' : 'auto';
+    }
+
+    function highlight(i) {
+        if (items[active]) items[active].classList.remove('ss-active');
+        active = i;
+        if (items[i]) {
+            items[i].classList.add('ss-active');
+            items[i].scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function render() {
+        clearTimeout(timer);
+        timer = null;
+        const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        list.textContent = '';
+        items = [];
+        active = -1;
+        let group = null, selected = -1;
+        Array.from(select.options).forEach(option => {
+            const parent = option.parentElement;
+            if (option.hidden || option.style.display === 'none') return;
+            const text = option.textContent.replace(/\s+/g, ' ').trim();
+            if (!words.every(w => text.toLowerCase().includes(w))) return;
+            if (parent.tagName === 'OPTGROUP' && parent !== group) {
+                group = parent;
+                const head = document.createElement('li');
+                head.className = 'ss-group';
+                head.textContent = parent.label;
+                list.appendChild(head);
+            }
+            const li = document.createElement('li');
+            li.setAttribute('role', 'option');
+            li.textContent = text || '—';
+            li.dataset.index = option.index;
+            if (option.selected) li.setAttribute('aria-selected', 'true');
+            if (option.disabled) li.setAttribute('aria-disabled', 'true');
+            else {
+                if (option.selected) selected = items.length;
+                items.push(li);
+            }
+            list.appendChild(li);
+        });
+        if (!list.children.length) {
+            const none = document.createElement('li');
+            none.className = 'ss-none';
+            none.textContent = 'No matches found';
+            list.appendChild(none);
+        }
+        // While searching, Enter should take the first match rather than a blank "Select ..." entry
+        if (words.length) {
+            const first = items.findIndex(li => select.options[li.dataset.index].value !== '');
+            highlight(first >= 0 ? first : 0);
+        } else {
+            highlight(selected >= 0 ? selected : 0);
+        }
+    }
+
+    function choose(li) {
+        if (!li || !li.dataset.index || li.getAttribute('aria-disabled') === 'true') return;
+        const el = select, index = Number(li.dataset.index);
+        const changed = el.selectedIndex !== index;
+        el.selectedIndex = index;
+        close(true);
+        if (changed) {
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    function onSearchKey(e) {
+        // Keys typed in the search box must not reach page shortcuts, forms or modals
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+        if (e.key === 'Tab') { close(true); return; }
+        if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+        e.preventDefault();
+        if (timer) render();   // Enter pressed before the debounce fired: search first
+        if (e.key === 'Enter') choose(items[active]);
+        else if (items.length) highlight((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+    }
+
+    function open(el, typed) {
+        close(false);
+        select = el;
+        panel = document.createElement('div');
+        panel.className = 'ss-panel d-print-none';
+        panel.innerHTML = '<div class="ss-search"><input type="search" class="form-control form-control-sm no-uppercase" placeholder="Search..." aria-label="Search options" autocomplete="off"></div><ul class="ss-list" role="listbox"></ul>';
+        input = panel.querySelector('input');
+        list = panel.querySelector('ul');
+        input.value = typed || '';
+        // inside a modal the panel must be part of it, or the modal's focus trap takes the cursor back
+        (el.closest('.modal') || document.body).appendChild(panel);
+        el.setAttribute('aria-expanded', 'true');
+        input.addEventListener('input', e => {
+            e.stopPropagation();
+            clearTimeout(timer);
+            timer = setTimeout(render, DEBOUNCE_MS);
+        });
+        input.addEventListener('keydown', onSearchKey);
+        list.addEventListener('mousedown', e => e.preventDefault());
+        list.addEventListener('click', e => { e.stopPropagation(); choose(e.target.closest('li')); });
+        panel.addEventListener('click', e => e.stopPropagation());
+        render();
+        place();
+        if (!panel) return;
+        input.focus({ preventScroll: true });
+        highlight(active);
+    }
+
+    document.addEventListener('mousedown', e => {
+        if (panel && !panel.contains(e.target) && e.target !== select) close(false);
+        if (e.button !== 0 || !usable(e.target)) return;
+        e.preventDefault();
+        if (select === e.target) close(true); else open(e.target);
+    }, true);
+
+    // Phones open their own picker on touch, so take over the tap (but not a scroll)
+    document.addEventListener('touchstart', e => {
+        touch = usable(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        if (panel && !panel.contains(e.target) && e.target !== select) close(false);
+    }, { capture: true, passive: true });
+    document.addEventListener('touchend', e => {
+        if (!touch || !usable(e.target)) return;
+        const t = e.changedTouches[0];
+        if (Math.abs(t.clientX - touch.x) > 10 || Math.abs(t.clientY - touch.y) > 10) return;
+        e.preventDefault();
+        open(e.target);
+    }, { capture: true, passive: false });
+
+    // Keyboard: Space, arrows or just typing opens the list. Enter is left alone for field navigation.
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || !usable(e.target) || e.ctrlKey || e.metaKey) return;
+        const typing = e.key.length === 1 && e.key !== ' ' && !e.altKey;
+        const opening = e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp';
+        if (!typing && !opening) return;
+        e.preventDefault();
+        open(e.target, typing ? e.key : '');
+    });
+
+    window.addEventListener('scroll', e => { if (panel && !panel.contains(e.target)) place(); }, true);
+    window.addEventListener('resize', place);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', place);
+    document.addEventListener('focusin', e => { if (panel && !panel.contains(e.target) && e.target !== select) close(false); });
+    document.addEventListener('hide.bs.modal', () => close(false));
+
+    // Menus that are not <select> (the firm switcher): <ul class="dropdown-menu" data-search="placeholder">
+    document.querySelectorAll('.dropdown-menu[data-search]').forEach(menu => {
+        const row = document.createElement('li');
+        row.className = 'px-2 pb-2';
+        row.innerHTML = '<input type="search" class="form-control form-control-sm no-uppercase" autocomplete="off">';
+        const box = row.firstChild;
+        box.placeholder = box.ariaLabel = menu.dataset.search;
+        menu.prepend(row);
+        let wait = null;
+        const filter = () => {
+            const q = box.value.trim().toLowerCase();
+            Array.from(menu.children).forEach(li => {
+                if (li === row || li.classList.contains('dropdown-header')) return;
+                li.classList.toggle('d-none', !li.textContent.toLowerCase().includes(q));
+            });
+        };
+        box.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(filter, DEBOUNCE_MS); });
+        box.addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            filter();
+        });
+        menu.parentElement.addEventListener('shown.bs.dropdown', () => box.focus());
+        menu.parentElement.addEventListener('hidden.bs.dropdown', () => { box.value = ''; filter(); });
+    });
+})();
+</script>
