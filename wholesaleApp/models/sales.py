@@ -101,6 +101,9 @@ class SalesReturn(TenantModel):
     igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="IGST (₹)")
     net_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Credit Note Total (₹)")
     gstin_snapshot = models.CharField(max_length=15, blank=True, default="")
+    tax_snapshot_estimated = models.BooleanField(default=False, verbose_name="Historical GST rate was estimated")
+    historical_tax_rate_confirmed = models.BooleanField(default=False, verbose_name="Historical GST rate verified")
+
     delivery_challan_number = models.CharField(max_length=80, blank=True, default="")
     settlement_mode = models.CharField(
         max_length=20,
@@ -138,6 +141,7 @@ class SalesReturn(TenantModel):
         verbose_name = "Sales Return"
         verbose_name_plural = "Sales Returns"
         ordering = ['-return_date', '-id']
+        unique_together = ('tenant', 'return_number')
 
     def __str__(self):
         return f"SR: {self.return_number} - {self.customer.name}"
@@ -159,7 +163,8 @@ class SalesReturnItem(TenantModel):
     product = models.ForeignKey(ProductMaster, on_delete=models.PROTECT, verbose_name="Product")
     batch = models.ForeignKey(ProductBatch, on_delete=models.PROTECT, verbose_name="Batch")
     sale_rate = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Selling Rate (₹)")
-    quantity = models.DecimalField(max_digits=12, decimal_places=4, verbose_name="Returned Qty")
+    quantity = models.DecimalField(max_digits=12, decimal_places=4, verbose_name="Returned Billed Qty")
+    free_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0, verbose_name="Returned Free Qty")
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     gst_rate_snapshot = models.DecimalField(max_digits=5, decimal_places=2, default=0)
