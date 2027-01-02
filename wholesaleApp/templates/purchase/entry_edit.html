@@ -859,7 +859,7 @@
                     <input type="hidden" name="expiry_date[]" value="${item.expiryReal}">
                 </td>
                 <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
-                <td class="text-muted">+${freeQty}</td>
+                <td class="text-muted">+${freeQty} ${freeUnit}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
@@ -1195,8 +1195,8 @@
                     ${expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${expiryReal}">
                 </td>
-                <td class="fw-bold">${qty}</td>
-                <td class="text-muted">+${freeQty}</td>
+                <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
+                <td class="text-muted">+${freeQty} ${freeUnit}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
