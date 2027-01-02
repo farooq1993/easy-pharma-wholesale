@@ -1930,7 +1930,7 @@
         let baseTaxable = 0;
         if (isRetailModeActive()) {
             const conversionFactor = parseInt(row.dataset.unitsPerStrip) || 1;
-            baseTaxable = qty * (saleRate / conversionFactor);
+            baseTaxable = qty * saleRate; // Sale Rate is already stored in the selling unit.
         } else {
             baseTaxable = qty * saleRate;
         }
@@ -1950,7 +1950,7 @@
         let baseTaxable = 0;
         if (isRetailModeActive()) {
             const conversionFactor = parseInt(row.dataset.unitsPerStrip) || 1;
-            baseTaxable = qty * (saleRate / conversionFactor);
+            baseTaxable = qty * saleRate; // Sale Rate is already stored in the selling unit.
         } else {
             baseTaxable = qty * saleRate;
         }
@@ -1974,7 +1974,7 @@
         let baseTaxable = 0;
         if (isRetailModeActive()) {
             const conversionFactor = parseInt(row.dataset.unitsPerStrip) || 1;
-            baseTaxable = qty * (saleRate / conversionFactor);
+            baseTaxable = qty * saleRate; // Sale Rate is already stored in the selling unit.
         } else {
             baseTaxable = qty * saleRate;
         }
