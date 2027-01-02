@@ -1465,6 +1465,21 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalcEntryBar();
         recalculateOrderSummary();
 
+        // Block expired batches at final confirmation too (manual entry and AI scan).
+        const expiryInputs = document.querySelectorAll('#invoiceTable input[name="expiry_date[]"]');
+        for (const hiddenExpiry of expiryInputs) {
+            const isoValue = (hiddenExpiry.value || '').trim();
+            if (!isoValue) {
+                showToast('Expiry date is required for every product.', 'danger');
+                return;
+            }
+            const dateParts = isoValue.split('-').map(Number);
+            if (dateParts.length !== 3 || isExpiredExpiry(String(dateParts[1]).padStart(2, '0') + '/' + String(dateParts[0]))) {
+                showToast('Expired product batch detected. Please correct its expiry date before saving.', 'danger');
+                return;
+            }
+        }
+
         const rows = document.querySelectorAll("#invoiceTable tbody tr");
         if (rows.length === 0) {
             document.getElementById("emptyTableMessage").classList.remove("d-none");
@@ -1597,12 +1612,45 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateOrderSummary();
     }
 
+    function isExpiredExpiry(expiryText) {
+        const clean = String(expiryText || '').replace(/\\D/g, '');
+        if (clean.length !== 4 && clean.length !== 6) return false;
+        const month = Number(clean.slice(0, 2));
+        const year = clean.length === 6
+            ? Number(clean.slice(2, 6))
+            : 2000 + Number(clean.slice(2, 4));
+        if (month < 1 || month > 12 || year < 2000 || year > 2099) return false;
+
+        const now = new Date();
+        // Pharmacy expiry is valid through the last day of the printed month.
+        return year < now.getFullYear() ||
+            (year === now.getFullYear() && month < (now.getMonth() + 1));
+    }
+
     function formatExpiryMask(input) {
         // Normalize separators first, then insert exactly one slash after MM.
         const digits = (input.value || '').replace(/[^0-9]/g, '').slice(0, 6);
         input.value = digits.length > 2
             ? digits.slice(0, 2) + '/' + digits.slice(2)
             : digits;
+
+        const clean = digits;
+        if (clean.length === 4 || clean.length === 6) {
+            const expiryValue = input.value;
+            if (isExpiredExpiry(expiryValue)) {
+                input.classList.add('is-invalid', 'border-danger');
+                if (input.dataset.expiryToastValue !== expiryValue) {
+                    input.dataset.expiryToastValue = expiryValue;
+                    showToast('This product batch is already expired. Enter a current or future expiry (MM/YY).', 'danger');
+                }
+            } else {
+                input.classList.remove('is-invalid', 'border-danger');
+                input.dataset.expiryToastValue = '';
+            }
+        } else {
+            input.classList.remove('is-invalid', 'border-danger');
+            input.dataset.expiryToastValue = '';
+        }
     }
 
     function resolveExpiryDate(expiryText) {
