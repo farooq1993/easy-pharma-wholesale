@@ -2399,6 +2399,18 @@
             });
         }
         recalcEntryBarTotals();
+
+        // Close the selling-rate dropdown immediately after the user selects a rate.
+        const ratePickerButton = document.getElementById("entryRatePickerBtn");
+        const ratePickerMenu = document.getElementById("entryRatePickerMenu");
+        if (ratePickerButton && window.bootstrap?.Dropdown) {
+            window.bootstrap.Dropdown.getOrCreateInstance(ratePickerButton).hide();
+        } else {
+            ratePickerButton?.classList.remove("show");
+            ratePickerButton?.setAttribute("aria-expanded", "false");
+            ratePickerMenu?.classList.remove("show");
+        }
+
         showToast(`Switched to Rate ${rateKey}: ₹${parseFloat(rateVal).toFixed(2)}`, "info");
     }
 
