@@ -2492,14 +2492,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         const formData = new FormData();
         const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-        if (presetType) {
-            formData.append('sample_type', presetType);
-        } else if (fileInput && fileInput.files && fileInput.files.length > 0) {
-            formData.append('bill_file', fileInput.files[0]);
-        } else {
-            showToast("Please select an invoice file/photo or click a 1-Click AI Preset!", "warning");
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+            showToast("Please select the supplier invoice photo or PDF.", "warning");
             return;
         }
+        const selectedBillFile = fileInput.files[0];
+        formData.append('bill_file', selectedBillFile);
 
         const scanLoading = document.getElementById('scanLoadingState');
         const scanControls = document.getElementById('scanStep1Controls');
@@ -2519,6 +2517,16 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             if (data.status === 'success') {
                 currentScannedData = data;
                 scannedItemRows = [...data.items];
+
+                // Keep the exact scanned original attached to the purchase form for saving.
+                const savedBillInput = document.getElementById('billAttachment');
+                if (savedBillInput && selectedBillFile) {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(selectedBillFile);
+                    savedBillInput.files = transfer.files;
+                    const preview = document.getElementById('billAttachmentPreview');
+                    if (preview) preview.textContent = 'Scanned bill will also be saved with this purchase entry: ' + selectedBillFile.name;
+                }
 
                 // Populate Step 2 Header Controls
                 const suppEl = document.getElementById('previewSupplierName');
