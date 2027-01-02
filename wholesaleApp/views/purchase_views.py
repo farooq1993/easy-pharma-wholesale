@@ -284,12 +284,6 @@ def purchase_entry_create(request):
             messages.error(request, upload_error)
             return redirect('purchase_entry_create')
 
-        bill_attachment = request.FILES.get('bill_attachment')
-        upload_error = _validate_purchase_bill_upload(bill_attachment)
-        if upload_error:
-            messages.error(request, upload_error)
-            return redirect('purchase_entry_edit', pk=entry.pk)
-
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -301,7 +295,9 @@ def purchase_entry_create(request):
             supplier_id=supplier_id,
             invoice_number=invoice_number,
             invoice_date=invoice_date,
-            bill_attachment=bill_attachment,
+            bill_attachment_data=bill_attachment.read() if bill_attachment else None,
+            bill_attachment_name=bill_attachment.name if bill_attachment else '',
+            bill_attachment_content_type=getattr(bill_attachment, 'content_type', '') if bill_attachment else '',
             payment_type=payment_type,
             gross_amount=gross_amount,
             discount_amount=discount_amount,
@@ -410,6 +406,24 @@ def purchase_entry_create(request):
 
 
 @login_required
+
+@login_required
+def purchase_bill_attachment(request, pk):
+    """Stream a private purchase bill attachment from the database."""
+    from django.http import FileResponse, Http404
+    entry = get_object_or_404(PurchaseEntry, pk=pk)
+    if not entry.bill_attachment_data:
+        raise Http404("No supplier bill is attached to this purchase entry.")
+    from io import BytesIO
+    response = FileResponse(
+        BytesIO(bytes(entry.bill_attachment_data)),
+        content_type=entry.bill_attachment_content_type or "application/octet-stream",
+        as_attachment=True,
+        filename=entry.bill_attachment_name or f"purchase-bill-{entry.pk}",
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
+
 def purchase_entry_print(request, pk):
     from wholesaleApp.views.security_helpers import has_feature_access
     if not (has_feature_access(request.user, 'purchase_view') or has_feature_access(request.user, 'purchase_create')):
@@ -460,6 +474,12 @@ def purchase_entry_edit(request, pk):
         if is_date_in_closed_fy(invoice_date):
             messages.error(request, "Action Denied: The selected invoice date falls within a closed Financial Year.")
             return redirect('purchase_entry_list')
+        bill_attachment = request.FILES.get('bill_attachment')
+        upload_error = _validate_purchase_bill_upload(bill_attachment)
+        if upload_error:
+            messages.error(request, upload_error)
+            return redirect('purchase_entry_edit', pk=entry.pk)
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -504,7 +524,9 @@ def purchase_entry_edit(request, pk):
         entry.gst_amount = gst_amount
         entry.net_amount = net_amount
         if bill_attachment:
-            entry.bill_attachment = bill_attachment
+            entry.bill_attachment_data = bill_attachment.read()
+            entry.bill_attachment_name = bill_attachment.name
+            entry.bill_attachment_content_type = getattr(bill_attachment, 'content_type', '')
         entry.save()
         
         # 5. Extract item rows
