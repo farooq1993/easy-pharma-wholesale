@@ -1,64 +1,63 @@
 {% extends 'includes/base.html' %}
-
 {% block title %}{{ page_title }}{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
-
 {% block content %}
 {% include 'sale/_ui.html' %}
 {% include 'sale/_tabs.html' %}
-
-<div class="sx-head">
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
     <div>
-        <h5>Sales Returns (Credit Notes)</h5>
-        <p><strong>{{ returns|length }}</strong> return(s)</p>
+        <h4 class="fw-bold mb-1">Sales Returns / Credit Notes</h4>
+        <div class="text-muted small">{{ returns|length }} credit note(s) recorded</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <input type="search" id="returnSearch" class="form-control form-control-sm" style="width: 240px;" placeholder="Search return no. or customer" aria-label="Search returns">
-        <a href="{% url 'sales_return_create' %}" class="btn btn-primary rounded-3 px-3 fw-semibold"><i class="bi bi-plus-lg me-1"></i> New Sales Return</a>
+        <input type="search" id="returnSearch" class="form-control" style="min-width:220px" placeholder="Search CN, invoice or customer">
+        <a href="{% url 'sales_return_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>New Credit Note</a>
     </div>
 </div>
-
-<div class="sx-card overflow-hidden">
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="table-responsive">
-        <table class="table table-hover align-middle sx-table sx-cards">
-            <thead>
-                <tr>
-                    <th>Return No.</th>
-                    <th>Customer / Chemist</th>
-                    <th>Items</th>
-                    <th>Remarks</th>
-                    <th class="sx-num">Refund Value</th>
-                    <th class="text-end">Actions</th>
-                </tr>
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Credit Note</th><th>Original Invoice</th><th>Customer / GSTIN</th><th>Type / Reason</th><th class="text-end">Taxable</th><th class="text-end">GST / Reference</th><th class="text-end">Customer Credit</th><th>GST Adjustment</th><th class="text-end">Action</th></tr>
             </thead>
             <tbody>
-                {% for ret in returns %}
-                <tr class="return-row">
-                    <td data-label="Return" class="sx-nowrap"><div><strong>{{ ret.return_number }}</strong><span class="sx-sub">{{ ret.return_date|date:"d-m-Y" }}</span></div></td>
-                    <td data-label="Customer"><div><span class="fw-semibold">{{ ret.customer.name }}</span><span class="sx-sub">{{ ret.customer.city|default:"" }}</span></div></td>
-                    <td data-label="Items"><span class="badge bg-light text-secondary border">{{ ret.items.count }} item(s)</span></td>
-                    <td data-label="Remarks" class="text-muted">{{ ret.remarks|default:"—" }}</td>
-                    <td data-label="Refund" class="sx-num fw-bold text-success">₹{{ ret.net_amount|floatformat:2 }}</td>
+            {% for ret in returns %}
+                <tr class="cn-list-row">
+                    <td><div class="fw-semibold">{{ ret.return_number }}</div><small class="text-muted">{{ ret.return_date|date:"d-m-Y" }}</small></td>
+                    <td><div class="fw-semibold">{{ ret.original_invoice.invoice_number|default:"Legacy / Manual" }}</div><small class="text-muted">{{ ret.original_invoice.invoice_date|date:"d-m-Y" }}</small></td>
+                    <td><div class="fw-semibold">{{ ret.customer.name }}</div><small class="text-muted">{{ ret.gstin_snapshot|default:"GSTIN not recorded" }}</small></td>
                     <td>
-                        <div class="sx-acts ms-auto">
-                            <a href="{% url 'sales_return_delete' ret.id %}" class="btn btn-outline-danger sx-icon" title="Delete Record" aria-label="Delete {{ ret.return_number }}" onclick="return confirm('Are you sure you want to delete this sales return record, revert stock changes, and customer balance?')"><i class="bi bi-trash"></i></a>
-                        </div>
+                        {% if ret.note_type == 'GST' %}<span class="badge text-bg-primary">GST CN</span>{% else %}<span class="badge text-bg-secondary">Commercial CN</span>{% endif %}
+                        <div class="small text-muted mt-1">{{ ret.get_return_reason_display }}</div>
+                    </td>
+                    <td class="text-end">₹{{ ret.gross_amount|floatformat:2 }}</td>
+                    <td class="text-end">{% if ret.note_type == 'GST' %}₹{{ ret.gst_amount|floatformat:2 }}{% else %}₹{{ ret.tax_reference_amount|floatformat:2 }} <small class="d-block text-muted">Reference only</small>{% endif %}</td>
+                    <td class="text-end fw-bold text-success">₹{{ ret.net_amount|floatformat:2 }}</td>
+                    <td>
+                        {% if ret.gst_adjustment_allowed %}<span class="badge text-bg-success">Eligible</span><small class="d-block text-muted">Until {{ ret.gst_adjustment_eligible_until|date:"d-m-Y" }}</small>
+                        {% elif ret.note_type == 'GST' %}<span class="badge text-bg-warning">Not eligible</span>
+                        {% else %}<span class="badge text-bg-secondary">No GST adjustment</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if not ret.gst_adjustment_allowed and not ret.is_adjusted and not ret.adjusted_invoice_id %}
+                            <form method="post" action="{% url 'sales_return_delete' ret.id %}" onsubmit="return confirm('Void this commercial credit note and reverse its stock/account entries?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Void commercial credit note"><i class="bi bi-x-circle"></i></button>
+                            </form>
+                        {% else %}<span class="text-muted small">Locked</span>{% endif %}
                     </td>
                 </tr>
-                {% empty %}
-                <tr><td colspan="6" class="sx-empty"><i class="bi bi-arrow-counterclockwise"></i>No sales returns recorded yet.</td></tr>
-                {% endfor %}
+            {% empty %}
+                <tr><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-receipt-cutoff fs-2 d-block mb-2"></i>No B2B Credit Notes recorded yet.</td></tr>
+            {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
-
 <script>
-document.getElementById('returnSearch').addEventListener('input', function () {
+document.getElementById('returnSearch')?.addEventListener('input', function () {
     const q = this.value.trim().toLowerCase();
-    document.querySelectorAll('.return-row').forEach(function (row) {
-        row.classList.toggle('d-none', !row.textContent.toLowerCase().includes(q));
-    });
+    document.querySelectorAll('.cn-list-row').forEach(row => row.classList.toggle('d-none', !row.textContent.toLowerCase().includes(q)));
 });
 </script>
 {% endblock %}
