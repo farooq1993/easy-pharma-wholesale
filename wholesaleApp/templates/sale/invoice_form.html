@@ -518,6 +518,10 @@
                             <!-- Grand Total Highlight Box -->
                             <div class="grand-total-box mb-4 text-center p-3 rounded-3" style="background-color: #f0fdf4; border: 1px dashed #22c55e;">
                                 <div class="text-muted small fw-bold mb-1 text-uppercase">Grand Net Receivable</div>
+                                <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                                    <span>Round Off</span>
+                                    <span>₹<span id="summaryRoundOff">+0.00</span></span>
+                                </div>
                                 <div class="fs-2 fw-bold text-success">₹<span id="summaryNet">0.00</span></div>
                                 <input type="hidden" name="net_amount" id="inputNet" value="0.00">
                             </div>
@@ -2066,13 +2070,18 @@
         const appliedBillDiscount = Math.min(Math.max(0, billDiscountAmt), netPayable);
         const billDiscountRatio = netPayable > 0 ? appliedBillDiscount / netPayable : 0;
         const gstAfterBillDiscount = gstTotal * (1 - billDiscountRatio);
-        const finalNetPayable = Math.max(0, netPayable - appliedBillDiscount - cnAdjustAmt);
+        const rawFinalNetPayable = Math.max(0, netPayable - appliedBillDiscount - cnAdjustAmt);
+        // Automatically round the payable sales total to the nearest rupee.
+        const finalNetPayable = Math.round(rawFinalNetPayable);
+        const roundOff = finalNetPayable - rawFinalNetPayable;
         const totalCombinedDiscount = discountTotal + appliedBillDiscount;
         
         document.getElementById("summaryGross").textContent = grossTaxableTotal.toFixed(2);
         document.getElementById("summaryDiscount").textContent = discountTotal.toFixed(2);
         document.getElementById("summaryGst").textContent = gstAfterBillDiscount.toFixed(2);
-        
+        const roundOffEl = document.getElementById("summaryRoundOff");
+        if (roundOffEl) roundOffEl.textContent = (roundOff >= 0 ? "+" : "") + roundOff.toFixed(2);
+
         const halfGst = (gstAfterBillDiscount / 2).toFixed(2);
         const tax1El = document.getElementById("summaryTax1");
         const tax2El = document.getElementById("summaryTax2");
