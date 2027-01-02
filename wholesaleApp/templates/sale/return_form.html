@@ -1,677 +1,470 @@
 {% extends 'includes/base.html' %}
-
+{% load static %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
 {% include 'sale/_ui.html' %}
 {% include 'sale/_tabs.html' %}
-<div class="row">
-    <div class="col-12">
-        <form method="POST" id="salesReturnForm" data-keep-form>
-            {% csrf_token %}
-            
-            <!-- Master Info Card -->
-            <div class="card shadow-sm border-0 rounded-4 mb-4">
-                <div class="card-body p-4">
-                    <h5 class="fw-bold text-dark mb-3"><i class="bi bi-file-earmark-diff text-primary me-2"></i>Return Details</h5>
-                    
-                    <div class="row g-3">
-                        <div class="col-md-4 col-12">
-                            <label class="form-label text-muted small fw-bold">Select Customer <span class="text-danger">*</span></label>
-                            <div class="combobox-container">
-                                <input type="text" id="customerSearch" class="form-control combobox-input rounded-3" placeholder="Type Chemist / Customer Name..." required autocomplete="off">
-                                <input type="hidden" name="customer" id="customerSelect" class="combobox-hidden-value" required>
-                                <ul class="combobox-menu shadow-sm"></ul>
-                            </div>
-                        </div>
-                        
-                        <div class="col-md-4 col-12">
-                            <label class="form-label text-muted small fw-bold">Return Number / Credit Note No. <span class="text-danger">*</span></label>
-                            <input type="text" name="return_number" class="form-control rounded-3" placeholder="e.g. SR-2026-0001" value="SR-{% now 'Ymd-His' %}" required>
-                        </div>
-                        
-                        <div class="col-md-4 col-12">
-                            <label class="form-label text-muted small fw-bold">Return Date <span class="text-danger">*</span></label>
-                            <input type="date" name="return_date" class="form-control rounded-3" value="{% now 'Y-m-d' %}" required>
-                        </div>
-                        
-                        <div class="col-12">
-                            <label class="form-label text-muted small fw-bold">Remarks / Reason for Return</label>
-                            <input type="text" name="remarks" class="form-control rounded-3" placeholder="e.g. Expired stock return, damaged goods, incorrect billing">
-                        </div>
-                    </div>
-                </div>
-            </div>
 
-            <!-- Items Table Card -->
-            <div class="card shadow-sm border-0 rounded-4 mb-4">
-                <div class="card-header bg-white py-3 border-bottom-0 d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0 text-dark fw-bold"><i class="bi bi-box-seam text-primary me-2"></i>Returned Products</h5>
-                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="addItemBtn">
-                        <i class="bi bi-plus-lg"></i> Add Product
-                    </button>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0" id="itemsTable">
-                            <thead class="table-light">
-                                <tr>
-                                    <th class="ps-4" style="width: 30%;">Product Name</th>
-                                    <th style="width: 25%;">Batch Number / Expiry</th>
-                                    <th style="width: 12%;">Rate (₹)</th>
-                                    <th style="width: 10%;">Return Qty</th>
-                                    <th class="text-end" style="width: 15%;">Total</th>
-                                    <th class="text-center pe-4" style="width: 8%;">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <!-- Rows will be added dynamically -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
+<style>
+.cn-workspace { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(310px,.75fr); gap:18px; align-items:start; }
+.cn-card { border:1px solid #e5ebf2; border-radius:15px; box-shadow:0 5px 20px rgba(15,23,42,.035); background:#fff; overflow:hidden; }
+.cn-card-header { padding:15px 18px; border-bottom:1px solid #edf1f5; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.cn-card-body { padding:18px; }
+.cn-label { font-size:.75rem; text-transform:uppercase; font-weight:750; color:#536273; margin-bottom:6px; }
+.cn-field { min-height:43px; border-radius:9px; }
+.cn-step { display:inline-flex; gap:7px; align-items:center; border-radius:30px; padding:6px 10px; background:#edf4ff; color:#2456a4; font-size:.75rem; font-weight:700; }
+.cn-row { border:1px solid #e7edf4; border-radius:12px; padding:13px; background:#fff; margin-bottom:10px; }
+.cn-row:focus-within { border-color:#9dbcf1; box-shadow:0 0 0 3px rgba(37,99,235,.07); }
+.cn-summary { position:sticky; top:16px; }
+.cn-total { font-size:1.75rem; color:#155eef; font-weight:800; font-variant-numeric:tabular-nums; }
+.cn-muted { color:#738094; font-size:.79rem; }
+.cn-kpi { border:1px solid #e8edf3; border-radius:10px; padding:10px 12px; background:#f9fbfe; }
+.cn-preview-line { display:flex; justify-content:space-between; gap:12px; padding:5px 0; font-size:.87rem; }
+.cn-actions { position:sticky; bottom:8px; padding:12px; border:1px solid #e5ebf2; border-radius:12px; background:rgba(255,255,255,.96); box-shadow:0 -4px 18px rgba(15,23,42,.06); z-index:10; }
+.cn-loading { display:none; align-items:center; gap:8px; color:#47617f; font-size:.84rem; }
+.cn-loading.show { display:flex; }
+@media(max-width:1000px) { .cn-workspace { grid-template-columns:1fr; } .cn-summary { position:static; } }
+@media(max-width:575px) { .cn-card-body { padding:13px; } .cn-card-header { padding:13px; } .cn-actions .btn { width:100%; } }
+</style>
 
-            <!-- Summary & Calculations -->
-            <div class="row g-4 align-items-start">
-                <div class="col-md-6 col-12">
-                    <!-- Informative Card -->
-                    <div class="card shadow-sm border-0 rounded-4 bg-light">
-                        <div class="card-body p-4">
-                            <h6 class="fw-bold text-dark mb-2"><i class="bi bi-info-circle-fill text-primary me-2"></i>Inventory &amp; Ledger Notes</h6>
-                            <ul class="small text-muted mb-0">
-                                <li>Submitting this return will <strong>increase</strong> the inventory stock of the selected batches (restocking).</li>
-                                <li>The customer's outstanding balance will be <strong>reduced</strong> by the Net Refund amount.</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="col-md-6 col-12">
-                    <div class="card shadow-sm border-0 rounded-4">
-                        <div class="card-body p-4">
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="text-muted">Gross Taxable Amount:</span>
-                                <strong id="grossDisplay">₹0.00</strong>
-                            </div>
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="text-muted">GST Tax (approx 12%):</span>
-                                <strong id="gstDisplay" class="text-success">+₹0.00</strong>
-                            </div>
-                            <hr>
-                            <div class="d-flex justify-content-between align-items-center mb-4">
-                                <span class="text-dark fw-bold fs-5">Net Refund Value:</span>
-                                <strong id="netDisplay" class="text-primary fs-4">₹0.00</strong>
-                            </div>
-                            
-                            <!-- Hidden inputs for form submission -->
-                            <input type="hidden" name="gross_amount" id="grossInput" value="0.00">
-                            <input type="hidden" name="gst_amount" id="gstInput" value="0.00">
-                            <input type="hidden" name="net_amount" id="netInput" value="0.00">
-
-                            <div class="d-flex gap-2">
-                                <button type="submit" class="btn btn-primary rounded-pill py-2.5 px-4 flex-grow-1">
-                                    <i class="bi bi-check-circle me-1"></i> Save Sales Return
-                                </button>
-                                <a href="{% url 'sales_return_list' %}" class="btn btn-outline-secondary rounded-pill py-2.5 px-4">
-                                    Cancel
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </form>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-1"><i class="bi bi-receipt-cutoff text-primary me-2"></i>B2B Sales Return / Credit Note</h4>
+        <div class="text-muted small">Select the original retailer invoice, enter returned quantities and classify the physical stock condition.</div>
     </div>
+    <a href="{% url 'sales_return_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Credit Notes</a>
 </div>
 
-<!-- Template Row (Hidden) -->
-<table style="display: none;">
-    <tr id="rowTemplate">
-        <td class="ps-4">
-            <div class="combobox-container">
-                <input type="text" class="form-control billing-input combobox-input product-search-input" placeholder="Type Medicine Name..." required autocomplete="off">
-                <input type="hidden" name="product[]" class="select-product combobox-hidden-value" required>
-                <ul class="combobox-menu shadow-sm"></ul>
-            </div>
-        </td>
-        <td>
-            <select name="batch[]" class="form-select batch-select" required disabled>
-                <option value="">-- Choose Batch --</option>
-            </select>
-        </td>
-        <td>
-            <input type="number" step="0.01" name="sale_rate[]" class="form-control rate-input" placeholder="0.00" required>
-        </td>
-        <td>
-            <input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required>
-        </td>
-        <td class="text-end">
-            <input type="number" step="0.01" name="total_amount[]" class="form-control total-input text-end border-0 bg-transparent fw-bold" readonly value="0.00">
-        </td>
-        <td class="text-center">
-            <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn rounded-circle">
-                <i class="bi bi-trash"></i>
-            </button>
-        </td>
-    </tr>
-</table>
-<!-- FEFO Batch Selection Modal & Customer Purchase History -->
-<div class="modal fade" id="fefoBatchModal" tabindex="-1" aria-labelledby="fefoBatchModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content shadow-lg border-0 rounded-4">
-            <div class="modal-header bg-primary text-white py-3 rounded-top-4">
-                <h5 class="modal-title fw-bold" id="fefoBatchModalLabel">
-                    <i class="bi bi-box-seam me-2"></i>Select Return Batch &amp; History
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3 bg-light p-3 rounded-3 border">
-                    <div>
-                        <h6 class="mb-0 fw-bold text-primary" id="fefoProductName">Product Name</h6>
-                        <span class="text-muted small" id="fefoProductDetails">Pack: -</span>
-                    </div>
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-bold">
-                        <i class="bi bi-keyboard me-1"></i> Use Arrow Keys &amp; Enter
-                    </span>
-                </div>
+{% if messages %}
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+            {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+{% endif %}
 
-                <!-- Customer Sales History Banner -->
-                <div id="customerSalesHistoryBox" class="mb-3" style="display: none;">
-                    <div class="card border-info bg-info-subtle rounded-3 p-3">
-                        <h6 class="fw-bold text-info-emphasis mb-2">
-                            <i class="bi bi-receipt-cutoff me-1"></i> Customer Previous Purchase History:
-                        </h6>
-                        <div class="table-responsive" style="max-height: 140px; overflow-y: auto;">
-                            <table class="table table-sm table-hover align-middle mb-0 bg-white rounded-2">
-                                <thead class="table-light small">
-                                    <tr>
-                                        <th>Inv Date</th>
-                                        <th>Invoice #</th>
-                                        <th>Batch</th>
-                                        <th>Qty Sold</th>
-                                        <th>Billed Rate</th>
-                                        <th>Disc %</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="customerHistoryTableBody" class="small">
-                                </tbody>
-                            </table>
+<form method="post" id="salesReturnForm" novalidate>
+{% csrf_token %}
+<div class="cn-workspace">
+    <div class="d-flex flex-column gap-3">
+        <section class="cn-card">
+            <div class="cn-card-header">
+                <div><div class="fw-bold"><span class="cn-step me-2">1</span>Customer &amp; Original Invoice</div><div class="cn-muted mt-1">Only B2B sales invoices are available for this workflow.</div></div>
+            </div>
+            <div class="cn-card-body">
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="cn-label" for="cnCustomer">Customer / Retailer <span class="text-danger">*</span></label>
+                        <select id="cnCustomer" name="customer" class="form-select cn-field" required>
+                            <option value="">Select customer...</option>
+                            {% for customer in customers %}
+                                <option value="{{ customer.id }}" data-gstin="{{ customer.gstin|default:'' }}">{{ customer.name }}{% if customer.city %} — {{ customer.city }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="cn-label" for="cnInvoice">Original Sales Invoice <span class="text-danger">*</span></label>
+                        <select id="cnInvoice" name="original_invoice" class="form-select cn-field" required disabled>
+                            <option value="">Select customer first...</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div id="cnInvoiceInfo" class="cn-kpi d-none">
+                            <div class="row g-2">
+                                <div class="col-6 col-lg-3"><div class="cn-muted">Invoice Date</div><strong id="cnInvoiceDate">—</strong></div>
+                                <div class="col-6 col-lg-3"><div class="cn-muted">Customer GSTIN</div><strong id="cnCustomerGstin">—</strong></div>
+                                <div class="col-6 col-lg-3"><div class="cn-muted">Original Invoice Value</div><strong id="cnInvoiceValue">₹0.00</strong></div>
+                                <div class="col-6 col-lg-3"><div class="cn-muted">GST Place</div><strong id="cnTaxType">—</strong></div>
+                            </div>
+                        </div>
+                        <div id="cnInvoiceLoading" class="cn-loading mt-2"><span class="spinner-border spinner-border-sm"></span> Loading customer invoices...</div>
+                        <div id="cnInvoiceHint" class="cn-muted mt-2" aria-live="polite">Choose a customer to load their B2B invoices.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="cn-card">
+            <div class="cn-card-header">
+                <div><div class="fw-bold"><span class="cn-step me-2">2</span>Credit Note Details</div><div class="cn-muted mt-1">Document classification controls GST reporting, not the customer’s physical return.</div></div>
+            </div>
+            <div class="cn-card-body">
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="cn-label" for="cnNumber">Credit Note Number <span class="text-danger">*</span></label>
+                        <input type="text" id="cnNumber" name="return_number" class="form-control cn-field" value="CN-{% now 'Ymd-His' %}" maxlength="100" required>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="cn-label" for="cnDate">Credit Note Date <span class="text-danger">*</span></label>
+                        <input type="date" id="cnDate" name="return_date" class="form-control cn-field" value="{% now 'Y-m-d' %}" required>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="cn-label" for="cnType">Credit Note Type <span class="text-danger">*</span></label>
+                        <select id="cnType" name="note_type" class="form-select cn-field">
+                            <option value="GST">GST Credit Note — Section 34</option>
+                            <option value="COMMERCIAL">Commercial Credit Note — no GST reduction</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="cn-label" for="cnReason">Return Reason <span class="text-danger">*</span></label>
+                        <select id="cnReason" name="return_reason" class="form-select cn-field">
+                            <option value="GOODS_RETURN">Goods returned</option>
+                            <option value="EXPIRED_DRUGS">Expired medicines</option>
+                            <option value="DAMAGED_GOODS">Damaged goods</option>
+                            <option value="OTHER">Other reason</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-7">
+                        <label class="cn-label" for="deliveryChallan">Delivery Challan / Return Reference</label>
+                        <input type="text" id="deliveryChallan" name="delivery_challan_number" class="form-control cn-field" maxlength="80" placeholder="Optional return challan no.">
+                    </div>
+                    <div class="col-12">
+                        <label class="cn-label" for="cnRemarks">Remarks</label>
+                        <textarea id="cnRemarks" name="remarks" class="form-control" rows="2" placeholder="Reason details, shortage, damages or customer confirmation"></textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="cn-card">
+            <div class="cn-card-header">
+                <div><div class="fw-bold"><span class="cn-step me-2">3</span>Original Invoice Lines</div><div class="cn-muted mt-1">Return quantities are limited to the unreturned billed/free quantity on each original invoice line.</div></div>
+                <span class="badge bg-light text-dark border" id="cnLineCount">0 lines</span>
+            </div>
+            <div class="cn-card-body">
+                <div id="cnLegacyWarning" class="alert alert-warning d-none small"></div>
+                <div id="cnEstimatedWarning" class="alert alert-warning d-none small">
+                    This invoice has no stored historical GST rate snapshot. Verify the rate against the original tax invoice and tick the historical-rate confirmation before issuing a Credit Note.
+                </div>
+                <div id="cnLinesLoading" class="cn-loading"><span class="spinner-border spinner-border-sm"></span> Loading invoice lines...</div>
+                <div id="cnNoLines" class="text-center text-muted py-4">
+                    <i class="bi bi-receipt fs-2 d-block mb-2"></i>
+                    Select a customer and original invoice to load returnable medicines.
+                </div>
+                <div id="cnLinesContainer"></div>
+            </div>
+        </section>
+
+        <section class="cn-card">
+            <div class="cn-card-header">
+                <div class="fw-bold"><span class="cn-step me-2">4</span>GST Adjustment Confirmation</div>
+            </div>
+            <div class="cn-card-body">
+                <div id="cnGstEligibleNote" class="alert alert-info small">
+                    GST adjustment is subject to Section 34 time limit and the recipient’s ITC reversal, where ITC was availed.
+                </div>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="cn-label" for="annualReturnDate">Relevant Annual Return Filing Date (if already filed)</label>
+                        <input type="date" id="annualReturnDate" name="annual_return_filed_date" class="form-control cn-field">
+                    </div>
+                    <div class="col-12 col-md-6 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="annual_return_status_confirmed" id="annualReturnStatusConfirmed">
+                            <label class="form-check-label small" for="annualReturnStatusConfirmed">I have checked whether the relevant annual return has been filed.</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="recipient_itc_compliance_confirmed" id="recipientItcConfirmed">
+                            <label class="form-check-label small" for="recipientItcConfirmed">Registered recipient confirms attributable ITC on this Credit Note, if previously availed, has been reversed.</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="historical_tax_rate_confirmed" id="historicalTaxConfirmed">
+                            <label class="form-check-label small" for="historicalTaxConfirmed">I verified any estimated historical GST rate against the original tax invoice.</label>
                         </div>
                     </div>
                 </div>
-
-                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-layers me-1 text-secondary"></i> Available Inventory Batches:</h6>
-                <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                    <table class="table table-hover align-middle border mb-0" id="fefoBatchTable">
-                        <thead class="table-light text-center sticky-top">
-                            <tr>
-                                <th style="width: 26%;">Batch No</th>
-                                <th style="width: 18%;">Expiry</th>
-                                <th style="width: 15%;">MRP (₹)</th>
-                                <th style="width: 17%;">Sale Rate (₹)</th>
-                                <th style="width: 14%;">Stock</th>
-                                <th style="width: 10%;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="fefoBatchTableBody" class="text-center">
-                            <!-- Dynamic FEFO batches rendered here -->
-                        </tbody>
-                    </table>
-                </div>
+                <div class="cn-muted mt-3">Commercial Credit Note keeps the customer credit value but does not reduce the supplier’s output GST liability. Cash/bank refund is not processed in this screen; the CN is posted to the customer account.</div>
             </div>
-            <div class="modal-footer bg-light py-2 px-3 justify-content-between">
-                <span class="text-muted small"><i class="bi bi-info-circle me-1"></i> Press <strong>Enter</strong> or click any row to select batch &amp; rate.</span>
-                <button type="button" class="btn btn-secondary px-4 rounded-pill" data-bs-dismiss="modal">Cancel</button>
+        </section>
+
+        <div class="cn-actions d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="cn-muted"><i class="bi bi-keyboard me-1"></i>Quantities and stock condition are checked again on save.</span>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'sales_return_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" id="saveCnBtn" class="btn btn-primary px-4" disabled><i class="bi bi-check-circle me-1"></i>Issue Credit Note</button>
             </div>
         </div>
     </div>
-</div>
-{% endblock %}
 
-{% block extra_js %}
-<style>
-    .table-responsive {
-        overflow: visible !important;
-    }
-    @media (max-width: 767px) {
-        /* keep the wide item rows scrolling inside the card on phones */
-        #itemsTable { min-width: 760px; }
-        div:has(> #itemsTable) { overflow-x: auto !important; }
-    }
-    tr:focus-within {
-        position: relative;
-        z-index: 1050;
-    }
-    .combobox-container {
-        position: relative;
-    }
-    .combobox-input {
-        border-radius: 8px;
-        transition: all 0.2s ease;
-    }
-    .combobox-input:focus {
-        border-color: #6366f1 !important;
-        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15) !important;
-    }
-    .combobox-menu {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        z-index: 1060;
-        display: none;
-        min-width: 100%;
-        padding: 6px 0;
-        margin-top: 4px;
-        background-color: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.08);
-        border-radius: 12px;
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
-        max-height: 240px;
-        overflow-y: auto;
-    }
-    .combobox-menu li a {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 8px 12px;
-        color: #334155;
-        text-decoration: none;
-        border-radius: 6px;
-        font-size: 0.9rem;
-        cursor: pointer;
-    }
-    .combobox-menu li.active a,
-    .combobox-menu li a:hover {
-        color: #ffffff !important;
-        background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
-    }
-</style>
+    <aside class="cn-card cn-summary">
+        <div class="cn-card-header"><strong><i class="bi bi-calculator text-primary me-2"></i>Credit Note Preview</strong><span class="badge bg-light text-dark border" id="cnPreviewType">GST CN</span></div>
+        <div class="cn-card-body">
+            <div class="cn-preview-line"><span class="text-muted">Returned taxable value</span><strong id="previewTaxable">₹0.00</strong></div>
+            <div class="cn-preview-line"><span class="text-muted">Original discount allocated</span><strong id="previewDiscount">₹0.00</strong></div>
+            <div class="cn-preview-line"><span class="text-muted">GST / tax reference</span><strong id="previewGst">₹0.00</strong></div>
+            <div class="cn-preview-line"><span class="text-muted" id="previewTaxLabel1">CGST</span><strong id="previewTax1">₹0.00</strong></div>
+            <div class="cn-preview-line"><span class="text-muted" id="previewTaxLabel2">SGST</span><strong id="previewTax2">₹0.00</strong></div>
+            <div class="cn-preview-line"><span class="text-muted" id="previewTaxLabel3">IGST</span><strong id="previewTax3">₹0.00</strong></div>
+            <hr>
+            <div class="cn-muted">Customer account credit</div>
+            <div class="cn-total" id="previewNet">₹0.00</div>
+            <div class="cn-muted mt-1" id="previewNote">Select an invoice to calculate the Credit Note.</div>
+            <div class="mt-3 p-3 rounded-3 bg-light">
+                <div class="small fw-semibold mb-1">Stock disposition</div>
+                <div class="cn-muted">Saleable stock is restored only after QC approval. Quarantine, damaged and expired quantities remain outside saleable stock.</div>
+            </div>
+        </div>
+    </aside>
+</div>
+</form>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        const itemsTableBody = document.querySelector("#itemsTable tbody");
-        const addItemBtn = document.getElementById("addItemBtn");
-        const rowTemplate = document.getElementById("rowTemplate");
+(function () {
+    const customerSelect = document.getElementById('cnCustomer');
+    const invoiceSelect = document.getElementById('cnInvoice');
+    const lineContainer = document.getElementById('cnLinesContainer');
+    const saveButton = document.getElementById('saveCnBtn');
+    const form = document.getElementById('salesReturnForm');
+    let invoiceData = null;
+    let linesData = [];
 
-        const productCatalogList = [
-            {% for prod in products %}
-            { id: "{{ prod.id }}", name: "{{ prod.name|escapejs }}", pack: "{{ prod.pack_size|default:''|escapejs }}" },
-            {% endfor %}
-        ];
+    const money = value => '₹' + (Number(value) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+    const safeNumber = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 
-        function setupCombobox(inputEl, dataset, onSelectCallback) {
-            const container = inputEl.closest(".combobox-container");
-            if (!container) return;
-            const menu = container.querySelector(".combobox-menu");
-            const hiddenInput = container.querySelector(".combobox-hidden-value");
-            let activeIdx = -1;
+    function showLoading(id, visible) {
+        document.getElementById(id).classList.toggle('show', visible);
+        document.getElementById(id).classList.toggle('d-none', !visible);
+    }
 
-            inputEl.addEventListener("focus", () => {
-                renderSuggestions(inputEl.value);
-            });
+    async function loadCustomerInvoices() {
+        invoiceData = null;
+        linesData = [];
+        lineContainer.replaceChildren();
+        document.getElementById('cnInvoiceInfo').classList.add('d-none');
+        document.getElementById('cnLegacyWarning').classList.add('d-none');
+        document.getElementById('cnEstimatedWarning').classList.add('d-none');
+        document.getElementById('cnNoLines').classList.remove('d-none');
+        saveButton.disabled = true;
+        invoiceSelect.disabled = true;
+        invoiceSelect.innerHTML = '<option value="">Loading invoices...</option>';
 
-            document.addEventListener("click", (e) => {
-                if (!container.contains(e.target)) {
-                    menu.style.display = "none";
-                }
-            });
-
-            inputEl.addEventListener("input", () => {
-                renderSuggestions(inputEl.value);
-                if (inputEl.value.trim() === "") {
-                    hiddenInput.value = "";
-                    if (onSelectCallback) onSelectCallback("", "");
-                }
-            });
-
-            inputEl.addEventListener("keydown", (e) => {
-                const items = menu.querySelectorAll("li");
-                if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    if (menu.style.display === "none") {
-                        menu.style.display = "block";
-                        return;
-                    }
-                    if (items.length > 0) {
-                        activeIdx = (activeIdx + 1) % items.length;
-                        highlightItem(items);
-                    }
-                } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    if (items.length > 0) {
-                        activeIdx = (activeIdx - 1 + items.length) % items.length;
-                        highlightItem(items);
-                    }
-                } else if (e.key === "Enter") {
-                    if (menu.style.display !== "none") {
-                        e.preventDefault();
-                        if (activeIdx > -1 && activeIdx < items.length) {
-                            selectItem(items[activeIdx]);
-                        } else if (items.length > 0) {
-                            selectItem(items[0]);
-                        } else {
-                            menu.style.display = "none";
-                        }
-                    }
-                } else if (e.key === "Escape") {
-                    menu.style.display = "none";
-                }
-            });
-
-            function highlightItem(items) {
-                items.forEach((item, idx) => {
-                    if (idx === activeIdx) {
-                        item.classList.add("active");
-                        item.scrollIntoView({ block: "nearest" });
-                    } else {
-                        item.classList.remove("active");
-                    }
-                });
-            }
-
-            function selectItem(liEl) {
-                const id = liEl.dataset.id;
-                const name = liEl.dataset.name;
-                hiddenInput.value = id;
-                inputEl.value = name;
-                menu.style.display = "none";
-                activeIdx = -1;
-                if (onSelectCallback) {
-                    onSelectCallback(id, name);
-                }
-            }
-
-            function renderSuggestions(query) {
-                activeIdx = -1;
-                menu.innerHTML = "";
-                const filtered = dataset.filter(item => 
-                    item.name.toLowerCase().includes(query.toLowerCase())
-                );
-
-                if (filtered.length > 0) {
-                    filtered.forEach(item => {
-                        const li = document.createElement("li");
-                        li.dataset.id = item.id;
-                        li.dataset.name = item.name + (item.pack ? ` (${item.pack})` : '');
-                        li.innerHTML = `<a class="dropdown-item d-flex justify-content-between align-items-center"><span>${item.name}</span> ${item.pack ? `<span class="badge bg-light text-secondary border ms-2">${item.pack}</span>` : ''}</a>`;
-                        li.addEventListener("click", () => selectItem(li));
-                        menu.appendChild(li);
-                    });
-                } else {
-                    const li = document.createElement("li");
-                    li.className = "text-muted p-3 text-center small";
-                    li.textContent = "No matching products found";
-                    menu.appendChild(li);
-                }
-                menu.style.display = "block";
-            }
+        if (!customerSelect.value) {
+            invoiceSelect.innerHTML = '<option value="">Select customer first...</option>';
+            document.getElementById('cnInvoiceHint').textContent = 'Choose a customer to load their B2B invoices.';
+            recalculatePreview();
+            return;
         }
 
-        const customerCatalogList = [
-            {% for cust in customers %}
-            { id: "{{ cust.id }}", name: "{{ cust.name|escapejs }} (Outstanding: ₹{{ cust.opening_balance|floatformat:2 }})" },
-            {% endfor %}
-        ];
-        
-        setupCombobox(document.getElementById("customerSearch"), customerCatalogList, function(id) {
-            document.getElementById("customerSelect").value = id;
+        showLoading('cnInvoiceLoading', true);
+        try {
+            const response = await fetch('/api/sales/return/invoices/?customer_id=' + encodeURIComponent(customerSelect.value));
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Unable to load invoices.');
+            invoiceSelect.replaceChildren(new Option('Select original invoice...', ''));
+            (data.invoices || []).forEach(invoice => {
+                invoiceSelect.add(new Option(invoice.invoice_number + ' · ' + invoice.invoice_date + ' · ' + money(invoice.net_amount), invoice.id));
+            });
+            invoiceSelect.disabled = !(data.invoices || []).length;
+            document.getElementById('cnInvoiceHint').textContent = (data.invoices || []).length
+                ? 'Select the invoice from which the medicines were originally supplied.'
+                : 'No non-cancelled B2B sales invoices found for this customer.';
+        } catch (error) {
+            invoiceSelect.innerHTML = '<option value="">Invoice lookup failed</option>';
+            document.getElementById('cnInvoiceHint').textContent = error.message;
+        } finally {
+            showLoading('cnInvoiceLoading', false);
+        }
+        recalculatePreview();
+    }
+
+    function createReturnLine(line, index) {
+        const row = document.createElement('div');
+        row.className = 'cn-row';
+        row.dataset.invoiceItemId = line.invoice_item_id;
+        row.dataset.saleRate = line.sale_rate;
+        row.dataset.discountPercentage = line.discount_percentage;
+        row.dataset.gstRate = line.gst_rate;
+        row.dataset.remaining = line.remaining_quantity;
+        row.dataset.remainingFree = line.remaining_free_quantity;
+        row.dataset.estimatedTax = line.estimated_tax_rate ? '1' : '0';
+        row.dataset.expired = line.is_expired ? '1' : '0';
+
+        const top = document.createElement('div');
+        top.className = 'd-flex flex-wrap justify-content-between gap-2 mb-2';
+        const name = document.createElement('div');
+        name.innerHTML = '<div class="fw-bold"></div><div class="cn-muted"></div>';
+        name.children[0].textContent = line.product_name;
+        name.children[1].textContent = 'Batch ' + line.batch_number + ' · Exp ' + (line.expiry_mask || '—') + ' · GST ' + line.gst_rate + '%';
+        const badge = document.createElement('span');
+        badge.className = 'badge bg-light text-dark border';
+        badge.textContent = 'Remaining: ' + line.remaining_quantity + ' billed + ' + line.remaining_free_quantity + ' free';
+        top.append(name, badge);
+
+        const grid = document.createElement('div');
+        grid.className = 'row g-2 align-items-end';
+        grid.innerHTML = `
+            <input type="hidden" name="invoice_item_id[]" value="${line.invoice_item_id}">
+            <div class="col-6 col-md-2"><label class="cn-label">Return Qty</label><input type="number" name="quantity[]" class="form-control cn-field cn-qty" min="0" step="1" value="0" max="${line.remaining_quantity}"></div>
+            <div class="col-6 col-md-2"><label class="cn-label">Free Qty</label><input type="number" name="free_quantity[]" class="form-control cn-field cn-free" min="0" step="1" value="0" max="${line.remaining_free_quantity}"></div>
+            <div class="col-12 col-md-4"><label class="cn-label">Stock Condition</label><select name="stock_disposition[]" class="form-select cn-field cn-disposition"><option value="QUARANTINE">Quarantine / QC pending</option><option value="SALEABLE">Saleable after QC</option><option value="DAMAGED">Damaged</option><option value="EXPIRED">Expired</option></select></div>
+            <div class="col-12 col-md-4"><div class="form-check mb-2"><input class="form-check-input cn-qc" type="checkbox" name="qc_approved[]" value="on"><label class="form-check-label small">QC approved for saleable stock</label></div><div class="small text-muted">Billed rate: ${money(line.sale_rate)}</div></div>
+        `;
+        row.append(top, grid);
+
+        const disposition = row.querySelector('.cn-disposition');
+        if (line.is_expired) {
+            disposition.value = 'EXPIRED';
+            disposition.querySelector('option[value="SALEABLE"]').disabled = true;
+        }
+        row.querySelectorAll('input').forEach(input => input.addEventListener('input', recalculatePreview));
+        disposition.addEventListener('change', () => {
+            const qc = row.querySelector('.cn-qc');
+            qc.disabled = disposition.value !== 'SALEABLE';
+            if (disposition.value !== 'SALEABLE') qc.checked = false;
+            recalculatePreview();
         });
+        return row;
+    }
 
-        // Add Initial Row
-        addBlankRow();
-
-        addItemBtn.addEventListener("click", function() {
-            addBlankRow();
-        });
-
-        itemsTableBody.addEventListener("click", function(e) {
-            if (e.target.closest(".remove-row-btn")) {
-                const row = e.target.closest("tr");
-                row.remove();
-                calculateTotals();
-            }
-        });
-
-        itemsTableBody.addEventListener("input", function(e) {
-            if (e.target.classList.contains("qty-input") || e.target.classList.contains("rate-input")) {
-                const row = e.target.closest("tr");
-                calculateRowTotal(row);
-                calculateTotals();
-            }
-        });
-
-        itemsTableBody.addEventListener("change", function(e) {
-            const row = e.target.closest("tr");
-            if (e.target.classList.contains("batch-select")) {
-                const selectedOption = e.target.options[e.target.selectedIndex];
-                const rateInput = row.querySelector(".rate-input");
-
-                if (selectedOption && selectedOption.value) {
-                    const rate = selectedOption.getAttribute("data-rate");
-                    rateInput.value = rate;
-                } else {
-                    rateInput.value = '';
-                }
-                calculateRowTotal(row);
-                calculateTotals();
-            }
-        });
-
-        function showReturnBatchModal(newRow, productId, productName, batches, history) {
-            const product = productCatalogList.find(p => p.id == productId);
-            document.getElementById("fefoProductName").textContent = productName || (product ? product.name : "Product Batches");
-            document.getElementById("fefoProductDetails").textContent = product && product.pack ? `Pack: ${product.pack}` : "";
-
-            // 1. Render Customer Sales History
-            const historyBox = document.getElementById("customerSalesHistoryBox");
-            const historyTbody = document.getElementById("customerHistoryTableBody");
-            historyTbody.innerHTML = "";
-
-            if (history && history.length > 0) {
-                historyBox.style.display = "block";
-                history.forEach(item => {
-                    const tr = document.createElement("tr");
-                    tr.style.cursor = "pointer";
-                    tr.innerHTML = `
-                        <td>${item.invoice_date}</td>
-                        <td class="fw-bold text-primary">${item.invoice_number}</td>
-                        <td><span class="badge bg-light text-dark border">${item.batch_number}</span></td>
-                        <td>${item.quantity}</td>
-                        <td class="fw-bold text-success">₹${item.sale_rate.toFixed(2)}</td>
-                        <td>${item.discount_percentage}%</td>
-                        <td><button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-pill">Use Rate &amp; Batch</button></td>
-                    `;
-                    tr.addEventListener("click", () => {
-                        applyBatchAndRate(item.batch_id, item.sale_rate);
-                    });
-                    historyTbody.appendChild(tr);
-                });
-            } else {
-                historyBox.style.display = "block";
-                historyTbody.innerHTML = `<tr><td colspan="7" class="text-muted text-center py-2"><i class="bi bi-info-circle me-1"></i>No previous purchase history found for this customer &amp; product.</td></tr>`;
-            }
-
-            // 2. Render Batches Table
-            const tbody = document.getElementById("fefoBatchTableBody");
-            tbody.innerHTML = "";
-
-            if (!batches || batches.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-muted py-4"><i class="bi bi-exclamation-circle text-warning me-2 fs-5"></i>No active batches found for this product.</td></tr>`;
-            } else {
-                batches.forEach((b, index) => {
-                    const isRecommended = (index === 0);
-                    const tr = document.createElement("tr");
-                    tr.className = isRecommended ? "table-success fw-semibold cursor-pointer" : "cursor-pointer";
-                    tr.setAttribute("tabindex", "0");
-                    tr.style.cursor = "pointer";
-
-                    tr.innerHTML = `
-                        <td>
-                            <span class="fw-bold text-dark">${b.batch_number}</span>
-                            ${isRecommended ? '<span class="badge bg-success ms-2" style="font-size: 0.7rem;">Earliest Exp</span>' : ''}
-                        </td>
-                        <td><span class="badge bg-light text-dark border font-monospace px-2 py-1 fs-6">${b.expiry_mask || b.expiry_real}</span></td>
-                        <td>₹${parseFloat(b.mrp).toFixed(2)}</td>
-                        <td class="fw-bold text-primary">₹${parseFloat(b.sale_rate).toFixed(2)}</td>
-                        <td>
-                            <span class="badge ${b.quantity > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary'} rounded-pill px-3 py-1 font-monospace fs-6">
-                                ${b.quantity}
-                            </span>
-                        </td>
-                        <td>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1">
-                                Select <i class="bi bi-arrow-right-short"></i>
-                            </button>
-                        </td>
-                    `;
-
-                    const selectAction = () => {
-                        applyBatchAndRate(b.id, b.sale_rate);
-                    };
-
-                    tr.addEventListener("click", selectAction);
-                    tr.addEventListener("keydown", (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            selectAction();
-                        } else if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            const nextTr = tr.nextElementSibling;
-                            if (nextTr && nextTr.tagName === "TR") nextTr.focus();
-                        } else if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            const prevTr = tr.previousElementSibling;
-                            if (prevTr && prevTr.tagName === "TR") prevTr.focus();
-                        }
-                    });
-                    tbody.appendChild(tr);
-                });
-            }
-
-            function applyBatchAndRate(batchId, rate) {
-                const batchSelect = newRow.querySelector(".batch-select");
-                const rateInput = newRow.querySelector(".rate-input");
-
-                batchSelect.value = batchId;
-                if (rate !== undefined && rate !== null) {
-                    rateInput.value = parseFloat(rate).toFixed(2);
-                }
-
-                calculateRowTotal(newRow);
-                calculateTotals();
-
-                const fefoModalEl = document.getElementById('fefoBatchModal');
-                const modalInstance = bootstrap.Modal.getInstance(fefoModalEl);
-                if (modalInstance) modalInstance.hide();
-
-                setTimeout(() => {
-                    const qtyInput = newRow.querySelector(".qty-input");
-                    if (qtyInput) {
-                        qtyInput.focus();
-                        if (qtyInput.select) qtyInput.select();
-                    }
-                }, 200);
-            }
-
-            const fefoModal = new bootstrap.Modal(document.getElementById('fefoBatchModal'));
-            fefoModal.show();
-
-            document.getElementById('fefoBatchModal').addEventListener('shown.bs.modal', function () {
-                const firstTr = tbody.querySelector("tr");
-                if (firstTr) firstTr.focus();
-            }, { once: true });
+    async function loadInvoiceLines() {
+        invoiceData = null;
+        linesData = [];
+        lineContainer.replaceChildren();
+        document.getElementById('cnNoLines').classList.remove('d-none');
+        saveButton.disabled = true;
+        if (!invoiceSelect.value) {
+            document.getElementById('cnInvoiceInfo').classList.add('d-none');
+            recalculatePreview();
+            return;
         }
 
-        function addBlankRow() {
-            const newRow = rowTemplate.cloneNode(true);
-            newRow.removeAttribute("id");
-            itemsTableBody.appendChild(newRow);
-
-            const qtyInput = newRow.querySelector(".qty-input");
-            const rateInput = newRow.querySelector(".rate-input");
-
-            qtyInput.addEventListener("keydown", function(e) {
-                if (e.key === "Enter") {
-                    e.preventDefault();
-                    rateInput.focus();
-                    if (rateInput.select) rateInput.select();
-                }
-            });
-
-            rateInput.addEventListener("keydown", function(e) {
-                if (e.key === "Enter") {
-                    e.preventDefault();
-                    calculateRowTotal(newRow);
-                    calculateTotals();
-                    addBlankRow();
-                }
-            });
-
-            const productSearchInput = newRow.querySelector(".product-search-input");
-            setupCombobox(productSearchInput, productCatalogList, function(productId, productName) {
-                const batchSelect = newRow.querySelector(".batch-select");
-                
-                if (!productId) {
-                    batchSelect.innerHTML = '<option value="">-- Choose Batch --</option>';
-                    batchSelect.disabled = true;
-                    rateInput.value = '';
-                    calculateRowTotal(newRow);
-                    calculateTotals();
-                    return;
-                }
-
-                const customerId = document.getElementById("customerSelect").value;
-
-                Promise.all([
-                    fetch(`/api/product/${productId}/batches/?all=true`).then(res => res.json()),
-                    customerId ? fetch(`/api/customer/${customerId}/product/${productId}/sales-history/`).then(res => res.json()) : Promise.resolve([])
-                ]).then(([batches, history]) => {
-                    batchSelect.innerHTML = '<option value="">-- Choose Batch --</option>';
-                    batches.forEach(b => {
-                        batchSelect.innerHTML += `<option value="${b.id}" data-rate="${b.sale_rate}" data-exp="${b.expiry_mask || b.expiry_real}">
-                            ${b.batch_number} (Exp: ${b.expiry_mask || b.expiry_real} | Rate: ₹${parseFloat(b.sale_rate).toFixed(2)}) [Stock: ${b.quantity}]
-                        </option>`;
-                    });
-                    batchSelect.disabled = false;
-
-                    showReturnBatchModal(newRow, productId, productName, batches, history);
-                });
-            });
-
-            setTimeout(() => {
-                productSearchInput.focus();
-            }, 50);
+        showLoading('cnLinesLoading', true);
+        try {
+            const response = await fetch('/api/sales/return/invoice/' + encodeURIComponent(invoiceSelect.value) + '/lines/');
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Unable to load invoice lines.');
+            invoiceData = data.invoice;
+            linesData = data.lines || [];
+            document.getElementById('cnInvoiceInfo').classList.remove('d-none');
+            document.getElementById('cnInvoiceDate').textContent = invoiceData.invoice_date;
+            document.getElementById('cnCustomerGstin').textContent = invoiceData.customer_gstin || 'Not recorded';
+            document.getElementById('cnInvoiceValue').textContent = money(invoiceData.net_amount);
+            document.getElementById('cnTaxType').textContent = invoiceData.supplier_state_code && invoiceData.buyer_state_code
+                ? (invoiceData.supplier_state_code === invoiceData.buyer_state_code ? 'CGST + SGST' : 'IGST')
+                : 'Tax state not recorded';
+            document.getElementById('cnLegacyWarning').classList.toggle('d-none', !data.legacy_returns_need_review);
+            document.getElementById('cnLegacyWarning').textContent = data.legacy_returns_need_review
+                ? 'A previous return exists for one of these batches but is not linked to an invoice line. Reconcile this historical return before issuing a new Credit Note.'
+                : '';
+            document.getElementById('cnEstimatedWarning').classList.toggle('d-none', !data.estimated_tax_rate);
+            document.getElementById('cnLinesContainer').replaceChildren();
+            document.getElementById('cnNoLines').classList.toggle('d-none', linesData.length > 0);
+            linesData.forEach((line, index) => lineContainer.appendChild(createReturnLine(line, index)));
+            document.getElementById('cnLineCount').textContent = linesData.length + ' returnable line(s)';
+            saveButton.disabled = linesData.length === 0 || Boolean(data.legacy_returns_need_review);
+            document.getElementById('cnGstEligibleNote').textContent =
+                'Section 34 reporting deadline for this original invoice: ' + invoiceData.gst_adjustment_eligible_until +
+                '. If the registered recipient availed attributable ITC, it must be reversed before supplier output tax can be reduced.';
+        } catch (error) {
+            document.getElementById('cnNoLines').classList.remove('d-none');
+            document.getElementById('cnNoLines').textContent = error.message;
+        } finally {
+            showLoading('cnLinesLoading', false);
         }
+        recalculatePreview();
+    }
 
-        function calculateRowTotal(row) {
-            const qty = parseInt(row.querySelector(".qty-input").value) || 0;
-            const rate = parseFloat(row.querySelector(".rate-input").value) || 0.00;
-            const total = qty * rate;
-            row.querySelector(".total-input").value = total.toFixed(2);
-        }
+    function recalculatePreview() {
+        let taxable = 0, discount = 0, gst = 0;
+        document.querySelectorAll('.cn-row').forEach(row => {
+            const qty = safeNumber(row.querySelector('.cn-qty').value);
+            const rate = safeNumber(row.dataset.saleRate);
+            const discountPct = safeNumber(row.dataset.discountPercentage);
+            const gstRate = safeNumber(row.dataset.gstRate);
+            const lineBase = qty * rate;
+            const lineDiscount = lineBase * discountPct / 100;
+            const beforeBillDiscount = lineBase - lineDiscount;
+            const allocatedBillDiscount = beforeBillDiscount * safeNumber(invoiceData?.bill_discount_ratio || 0);
+            const lineTaxable = Math.max(0, beforeBillDiscount - allocatedBillDiscount);
+            const lineGst = lineTaxable * gstRate / 100;
+            taxable += lineTaxable;
+            discount += lineDiscount + allocatedBillDiscount;
+            gst += lineGst;
+        });
+        const isGst = document.getElementById('cnType').value === 'GST';
+        const intra = invoiceData && invoiceData.supplier_state_code && invoiceData.supplier_state_code === invoiceData.buyer_state_code;
+        const cgst = isGst && intra ? gst / 2 : 0;
+        const sgst = isGst && intra ? gst / 2 : 0;
+        const igst = isGst && !intra ? gst : 0;
+        document.getElementById('previewTaxable').textContent = money(taxable);
+        document.getElementById('previewDiscount').textContent = money(discount);
+        document.getElementById('previewGst').textContent = money(gst);
+        document.getElementById('previewTax1').textContent = money(cgst);
+        document.getElementById('previewTax2').textContent = money(sgst);
+        document.getElementById('previewTax3').textContent = money(igst);
+        document.getElementById('previewTaxLabel1').textContent = intra ? 'CGST' : 'CGST';
+        document.getElementById('previewTaxLabel2').textContent = intra ? 'SGST' : 'SGST';
+        document.getElementById('previewTaxLabel3').textContent = 'IGST';
+        document.getElementById('previewNet').textContent = money(taxable + gst);
+        document.getElementById('cnPreviewType').textContent = isGst ? 'GST CN' : 'Commercial CN';
+        document.getElementById('previewNote').textContent = isGst
+            ? 'GST shown is proposed output-tax adjustment, subject to eligibility and supporting evidence.'
+            : 'GST shown is reference only and does not reduce output GST liability.';
+    }
 
-        function calculateTotals() {
-            let gross = 0.00;
-            const totals = itemsTableBody.querySelectorAll(".total-input");
-            totals.forEach(t => {
-                gross += parseFloat(t.value) || 0.00;
-            });
-            
-            const gst = gross * 0.12;
-            const net = gross + gst;
+    customerSelect.addEventListener('change', loadCustomerInvoices);
+    invoiceSelect.addEventListener('change', loadInvoiceLines);
+    document.getElementById('cnType').addEventListener('change', recalculatePreview);
 
-            document.getElementById("grossDisplay").textContent = "₹" + gross.toFixed(2);
-            document.getElementById("gstDisplay").textContent = "+₹" + gst.toFixed(2);
-            document.getElementById("netDisplay").textContent = "₹" + net.toFixed(2);
-
-            document.getElementById("grossInput").value = gross.toFixed(2);
-            document.getElementById("gstInput").value = gst.toFixed(2);
-            document.getElementById("netInput").value = net.toFixed(2);
-        }
+    document.getElementById('cnReason').addEventListener('change', function () {
+        document.querySelectorAll('.cn-row').forEach(row => {
+            const select = row.querySelector('.cn-disposition');
+            if (this.value === 'EXPIRED_DRUGS') select.value = 'EXPIRED';
+            else if (this.value === 'DAMAGED_GOODS') select.value = 'DAMAGED';
+            select.dispatchEvent(new Event('change'));
+        });
     });
+
+    form.addEventListener('submit', function (event) {
+        if (!invoiceSelect.value || !linesData.length || document.getElementById('cnLegacyWarning').classList.contains('d-none') === false) {
+            event.preventDefault();
+            alert('Select a valid B2B invoice. Legacy return records must be reconciled first.');
+            return;
+        }
+        let anyQty = false;
+        for (const row of document.querySelectorAll('.cn-row')) {
+            const billed = Number(row.querySelector('.cn-qty').value || 0);
+            const free = Number(row.querySelector('.cn-free').value || 0);
+            const disposition = row.querySelector('.cn-disposition').value;
+            const qc = row.querySelector('.cn-qc').checked;
+            if (!Number.isInteger(billed) || !Number.isInteger(free) || billed < 0 || free < 0 ||
+                billed > Number(row.dataset.remaining) || free > Number(row.dataset.remainingFree)) {
+                event.preventDefault();
+                alert('Return quantity must be a whole number within the remaining invoice quantity.');
+                return;
+            }
+            if (billed > 0 || free > 0) anyQty = true;
+            if (disposition === 'SALEABLE' && !qc) {
+                event.preventDefault();
+                alert('QC approval is required before returned stock can be made saleable.');
+                return;
+            }
+            if (row.dataset.expired === '1' && disposition !== 'EXPIRED') {
+                event.preventDefault();
+                alert('Expired batch must be recorded under expired stock.');
+                return;
+            }
+        }
+        if (!anyQty) {
+            event.preventDefault();
+            alert('Enter at least one returned billed/free quantity.');
+            return;
+        }
+        if (document.getElementById('cnType').value === 'GST' &&
+            (!document.getElementById('recipientItcConfirmed').checked || !document.getElementById('annualReturnStatusConfirmed').checked)) {
+            event.preventDefault();
+            alert('Confirm recipient ITC reversal and annual-return filing status before issuing a GST Credit Note.');
+            return;
+        }
+        saveButton.disabled = true;
+        saveButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Issuing Credit Note...';
+    });
+})();
 </script>
 {% endblock %}
