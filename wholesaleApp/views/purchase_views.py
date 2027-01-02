@@ -156,6 +156,7 @@ def api_supplier_purchase_orders(request):
         if lines:
             results.append({
                 'id': order.id,
+                'supplier_id': supplier.id,
                 'po_number': order.po_number,
                 'po_date': order.po_date.isoformat() if order.po_date else '',
                 'status': order.status,
@@ -194,7 +195,7 @@ def po_list(request):
         partially_received=Count('id', filter=Q(status='Partially Received')),
         completed=Count('id', filter=Q(status='Completed')),
         cancelled=Count('id', filter=Q(status='Cancelled')),
-        value=Sum('net_amount', filter=~Q(status='Cancelled')),
+        value=Sum('net_amount', filter=Q(status__in=['Draft', 'Sent', 'Partially Received'])),
     )
 
     orders = base_orders

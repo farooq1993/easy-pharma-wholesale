@@ -12,6 +12,7 @@
     <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">All Orders</div><div class="fs-4 fw-bold">{{ summary.total|default:0 }}</div></div></div></div>
     <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Draft</div><div class="fs-4 fw-bold text-secondary">{{ summary.draft|default:0 }}</div></div></div></div>
     <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Sent</div><div class="fs-4 fw-bold text-primary">{{ summary.sent|default:0 }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Partially Received</div><div class="fs-4 fw-bold text-warning">{{ summary.partially_received|default:0 }}</div></div></div></div>
     <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Completed</div><div class="fs-4 fw-bold text-success">{{ summary.completed|default:0 }}</div></div></div></div>
     <div class="col-12 col-lg"><div class="card h-100"><div class="card-body py-3"><div class="small text-muted">Open Order Value</div><div class="fs-4 fw-bold">₹{{ summary.value|default:0|floatformat:2 }}</div></div></div></div>
 </div>
