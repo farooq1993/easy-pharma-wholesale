@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError
+from wholesaleApp.utils.validators import message_of, move_stock, record_id, validate_sale, validate_sales_return
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -311,6 +313,12 @@ def invoice_create(request):
             messages.error(request, "Please select a customer for a wholesale invoice.")
             return redirect('invoice_create')
         customer_id = customer_id or None
+        try:
+            checked = validate_sale(request.POST, is_retail=is_retail,
+                                    customer=customer if customer_id else None)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('invoice_create')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
         gst_amount = Decimal(request.POST.get('gst_amount', 0))
@@ -356,35 +364,6 @@ def invoice_create(request):
         else:
             parsed_date = invoice_date
 
-        # 1. Pre-validate stock availability & pharma compliance (no expired medicine sales)
-        validated_batches = []
-        for i in range(len(product_ids)):
-            product_id = int(product_ids[i])
-            batch_id = batch_ids[i]
-            qty = Decimal(quantities[i])
-            free_qty = Decimal(free_quantities[i]) if free_quantities[i] else Decimal('0.0000')
-            total_requested = qty + free_qty
-            
-            batch = ProductBatch.objects.select_related('product').filter(
-                id=int(batch_id),
-                product_id=product_id,
-                product__status=True,
-                product__is_deleted=False,
-            ).first()
-            if not batch:
-                messages.error(request, "A product and batch do not match or are no longer available. Please select them again.")
-                return redirect('invoice_create')
-            validated_batches.append(batch)
-            if batch.expiry_date and batch.expiry_date < parsed_date:
-                messages.error(
-                    request,
-                    f"Pharma Compliance Violation: Cannot sell expired product! '{batch.product.name}' (Batch: {batch.batch_number}) expired on {batch.expiry_date.strftime('%d/%m/%Y')}."
-                )
-                return redirect('invoice_create')
-            if batch.quantity < total_requested:
-                messages.error(request, f"Insufficient stock for {batch.product.name} (Batch: {batch.batch_number}). Available: {batch.quantity}, Requested: {total_requested}")
-                return redirect('invoice_create')
-
         # Generate Invoice Number (I-[tenant_id][FY]-0001) for GST compliance
         from wholesaleApp.models.tenant import get_current_tenant, Tenant
         tenant = get_current_tenant()
@@ -421,7 +400,7 @@ def invoice_create(request):
                 break
             next_id += 1
         
-        cn_adjusted = Decimal(request.POST.get('cn_adjusted', 0) or 0)
+        cn_adjusted = checked['cn_adjusted']
         
         # 2. Create Sales Invoice
         invoice = SalesInvoice.objects.create(
@@ -457,7 +436,7 @@ def invoice_create(request):
             disc_pct = Decimal(discounts[i]) if discounts[i] else Decimal('0.00')
             total_val = Decimal(totals[i])
             
-            batch = validated_batches[i]
+            batch = ProductBatch.objects.get(id=batch_id)
             total_requested = qty + free_qty
             
             # Create Sales Invoice Item
@@ -474,8 +453,7 @@ def invoice_create(request):
             )
             
             # Deduct Batch Inventory stock
-            batch.quantity -= total_requested
-            batch.save()
+            move_stock(batch.pk, -total_requested)
             
         # 4. Update Customer Outstanding Balance (Accounts Receivable)
         if payment_type == 'Credit' and customer_id:
@@ -860,8 +838,8 @@ def invoice_edit(request, pk):
     ).prefetch_related('batches').order_by('name')
     
     if request.method == 'POST':
-        customer_id = request.POST.get('customer')
-        if not customer_id:
+        customer_id = _normalize_optional_posted_id(request.POST.get('customer'))
+        if not (customer_id or '').isdigit():
             customer_id = None
             
         patient_name = request.POST.get('patient_name', '').strip() or None
@@ -878,6 +856,13 @@ def invoice_edit(request, pk):
             if not (customer.dl_number_1 or '').strip():
                 messages.error(request, 'Customer Drug Licence Number is required before making a sale.')
                 return redirect('invoice_list')
+        posted_retail = request.POST.get('is_retail') in ('true', '1', 'on')
+        try:
+            validate_sale(request.POST, is_retail=posted_retail,
+                          customer=customer if customer_id else None, invoice=invoice)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('invoice_edit', pk=pk)
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
         gst_amount = Decimal(request.POST.get('gst_amount', 0))
@@ -902,9 +887,7 @@ def invoice_edit(request, pk):
         # 1. Temporarily restore all old stock quantities to calculate inventory correctly
         old_items = list(invoice.items.all().select_related('batch'))
         for item in old_items:
-            batch = item.batch
-            batch.quantity += (item.quantity + item.free_quantity)
-            batch.save()
+            move_stock(item.batch_id, item.quantity + item.free_quantity)
             
         # Parse invoice_date to date object
         if isinstance(invoice_date, str):
@@ -912,34 +895,6 @@ def invoice_edit(request, pk):
         else:
             parsed_date = invoice_date
 
-        # 2. Check if new items have sufficient stock and are compliant with pharma expiry rules
-        for i in range(len(product_ids)):
-            batch_id = batch_ids[i]
-            qty = Decimal(quantities[i])
-            free_qty = Decimal(free_quantities[i]) if free_quantities[i] else Decimal('0.0000')
-            
-            batch = ProductBatch.objects.get(id=batch_id)
-            if batch.expiry_date and batch.expiry_date < parsed_date:
-                # Rollback temporary stock changes
-                for old_item in old_items:
-                    obatch = old_item.batch
-                    obatch.quantity -= (old_item.quantity + old_item.free_quantity)
-                    obatch.save()
-                messages.error(
-                    request,
-                    f"Pharma Compliance Violation: Cannot sell expired product! '{batch.product.name}' (Batch: {batch.batch_number}) expired on {batch.expiry_date.strftime('%d/%m/%Y')}."
-                )
-                return redirect('invoice_edit', pk=pk)
-
-            if batch.quantity < (qty + free_qty):
-                # Rollback temporary stock changes by restoring them back to old state
-                for old_item in old_items:
-                    obatch = old_item.batch
-                    obatch.quantity -= (old_item.quantity + old_item.free_quantity)
-                    obatch.save()
-                messages.error(request, f"Insufficient stock for batch {batch.batch_number}! Available: {batch.quantity}")
-                return redirect('invoice_edit', pk=pk)
-                
         # 3. Update customer outstanding balance: revert old net amount
         if invoice.payment_type == 'Credit' and invoice.customer:
             old_customer = invoice.customer
@@ -991,8 +946,7 @@ def invoice_edit(request, pk):
                 is_retail=is_retail
             )
             # Deduct stock
-            batch.quantity -= (qty + free_qty)
-            batch.save()
+            move_stock(batch.pk, -(qty + free_qty))
             
         # 7. Apply new invoice net amount to customer balance
         if payment_type == 'Credit' and invoice.customer:
@@ -1072,9 +1026,7 @@ def invoice_delete(request, pk):
     
     # 1. Restore inventory stock
     for item in invoice.items.all().select_related('batch'):
-        batch = item.batch
-        batch.quantity += (item.quantity + item.free_quantity)
-        batch.save()
+        move_stock(item.batch_id, item.quantity + item.free_quantity)
         
     # 2. Subtract from customer outstanding balance
     if invoice.payment_type == 'Credit':
@@ -1135,6 +1087,12 @@ def sales_return_create(request):
         if is_date_in_closed_fy(return_date):
             messages.error(request, "Action Denied: The selected return date falls within a closed Financial Year.")
             return redirect('sales_return_list')
+        try:
+            buyer = get_object_or_404(CustomerMaster, id=record_id(request.POST.get('customer'), 'customer'))
+            validate_sales_return(request.POST, buyer)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('sales_return_create')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         gst_amount = Decimal(request.POST.get('gst_amount', 0))
         net_amount = Decimal(request.POST.get('net_amount', 0))
@@ -1165,7 +1123,7 @@ def sales_return_create(request):
             prod_id = product_ids[i]
             batch_id = batch_ids[i]
             s_rate = Decimal(sale_rates[i])
-            qty = int(quantities[i])
+            qty = int(Decimal(quantities[i]))
             total_val = Decimal(totals[i])
             
             batch = get_object_or_404(ProductBatch, id=batch_id)
@@ -1181,8 +1139,7 @@ def sales_return_create(request):
             )
             
             # Restore stock (add back to inventory)
-            batch.quantity += qty
-            batch.save()
+            move_stock(batch.pk, qty)
             
         # Deduct return value from Customer Balance (reduces their outstanding dues)
         customer.opening_balance -= net_amount

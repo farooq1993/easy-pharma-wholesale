@@ -2677,3 +2677,184 @@ class TenantIsolationSecurityTests(TestCase):
         TenantMiddleware(get_response)(request)
         self.assertIsNone(captured["tenant"])
         self.assertNotIn("active_tenant_id", request.session)
+
+
+class PharmaValidationTests(TenantAwareTestCase):
+    def setUp(self):
+        super().setUp()
+        from wholesaleApp.models.products import ScheduleMaster
+        self.user = User.objects.create_superuser(username="validator", password="password123")
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
+        self.client.force_login(self.user)
+        self.area = AreaMaster.objects.create(city="Pune", code="PN")
+        self.customer = CustomerMaster.objects.create(
+            name="City Medical", mobile="9876500001", area=self.area, city="Pune", state="MH",
+            dl_number_1="MH-123")
+        self.company = CompanyMaster.objects.create(name="Cipla", code="CIP")
+        self.p_type = ProductTypeMaster.objects.create(name="Tablet")
+        self.product = ProductMaster.objects.create(
+            name="Azee 500", company=self.company, product_type=self.p_type, pack_size="5 Tab")
+        self.rx = ScheduleMaster.objects.create(name="Schedule H", code="H", requires_prescription=True)
+        self.supplier = SupplierMaster.objects.create(name="Dist", mobile="9876500002", city="Pune", state="MH")
+        self.batch = ProductBatch.objects.create(
+            product=self.product, batch_number="AZ1", expiry_date="2030-12-31",
+            mrp=100, purchase_rate=60, sale_rate=80, quantity=10)
+
+    def sale(self, lines=((1, 0, '80', '0'),), url=None, **extra):
+        data = {
+            'customer': self.customer.id, 'invoice_date': '2026-07-13', 'payment_type': 'Cash',
+            'gross_amount': '80', 'discount_amount': '0', 'gst_amount': '0', 'net_amount': '80',
+            'product[]': [self.product.id] * len(lines), 'batch[]': [self.batch.id] * len(lines),
+            'quantity[]': [line[0] for line in lines], 'free_quantity[]': [line[1] for line in lines],
+            'sale_rate[]': [line[2] for line in lines],
+            'discount_percentage[]': [line[3] for line in lines], 'total_amount[]': ['80'] * len(lines),
+        }
+        data.update(extra)
+        return self.client.post(url or reverse('invoice_create'), data, follow=False)
+
+    def stock(self):
+        self.batch.refresh_from_db()
+        return self.batch.quantity
+
+    def assertNoSale(self, response):
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(SalesInvoice.objects.count(), 0)
+        self.assertEqual(self.stock(), 10)
+
+    def test_sale_rejects_bad_values(self):
+        for line in (('-5', 0, '80', '0'), ('0', 0, '80', '0'), ('abc', 0, '80', '0'), ('NaN', 0, '80', '0'),
+                     (1, -1, '80', '0'), (1, 0, '0', '0'), (1, 0, '101', '0'), (1, 0, '80', '101')):
+            self.assertNoSale(self.sale(lines=(line,)))
+        self.assertNoSale(self.sale(invoice_date='2099-01-01'))
+        self.assertNoSale(self.sale(invoice_date=''))
+        self.assertNoSale(self.sale(customer='', is_retail='1', payment_type='Credit', patient_name='A'))
+        self.assertNoSale(self.sale(customer='', is_retail='1'))
+
+    def test_same_batch_on_two_lines_cannot_oversell(self):
+        self.assertNoSale(self.sale(lines=((6, 0, '80', '0'), (6, 0, '80', '0'))))
+
+    def test_same_batch_on_two_lines_deducts_both(self):
+        self.sale(lines=((3, 0, '80', '0'), (4, 1, '80', '0')))
+        self.assertEqual(self.stock(), 2)
+        invoice = SalesInvoice.objects.get()
+        # Editing may use the stock the bill already holds.
+        self.sale(lines=((5, 0, '80', '0'), (5, 0, '80', '0')),
+                  url=reverse('invoice_edit', args=[invoice.id]))
+        self.assertEqual(self.stock(), 0)
+        self.sale(lines=((11, 0, '80', '0'),), url=reverse('invoice_edit', args=[invoice.id]))
+        self.assertEqual(self.stock(), 0)
+        self.assertEqual(invoice.items.count(), 2)
+
+    def test_prescription_drug_needs_doctor_in_retail(self):
+        self.product.schedule = self.rx
+        self.product.save()
+        self.assertNoSale(self.sale(customer='', is_retail='1', patient_name='Ravi'))
+        self.sale(customer='', is_retail='1', patient_name='Ravi', doctor_name='Dr. Rao')
+        self.assertEqual(SalesInvoice.objects.count(), 1)
+
+    def test_sales_return_limited_to_sold_quantity(self):
+        from wholesaleApp.models import SalesReturn
+        self.sale(lines=((4, 1, '80', '0'),))
+
+        def give_back(quantity, number):
+            self.client.post(reverse('sales_return_create'), {
+                'customer': self.customer.id, 'return_number': number, 'return_date': '2026-07-14',
+                'gross_amount': '80', 'gst_amount': '0', 'net_amount': '80',
+                'product[]': [self.product.id], 'batch[]': [self.batch.id],
+                'sale_rate[]': ['80'], 'quantity[]': [quantity], 'total_amount[]': ['80']})
+
+        for bad in ('6', '-1', '0', '1.5'):
+            give_back(bad, 'SR-1')
+        self.assertEqual(SalesReturn.objects.count(), 0)
+        give_back('3', 'SR-1')
+        give_back('1', 'SR-1')      # duplicate number
+        give_back('3', 'SR-2')      # only 2 left
+        self.assertEqual(SalesReturn.objects.count(), 1)
+        self.assertEqual(self.stock(), 8)
+
+    def purchase(self, url=None, **extra):
+        data = {
+            'supplier': self.supplier.id, 'invoice_number': 'P-1', 'invoice_date': '2026-07-13',
+            'payment_type': 'Credit', 'gross_amount': '600', 'discount_amount': '0',
+            'gst_amount': '0', 'net_amount': '600', 'product[]': [self.product.id],
+            'batch_number[]': ['NEW1'], 'expiry_date[]': ['2030-12-31'], 'mrp[]': ['100'],
+            'purchase_rate[]': ['60'], 'sale_rate[]': ['80'], 'quantity[]': ['10'],
+            'free_quantity[]': ['0'], 'discount_percentage[]': ['0'], 'total_amount[]': ['600'],
+        }
+        data.update(extra)
+        return self.client.post(url or reverse('purchase_entry_create'), data)
+
+    def test_purchase_rejects_bad_lines(self):
+        for extra in ({'batch_number[]': ['  ']}, {'expiry_date[]': ['2026-01-31']},
+                      {'expiry_date[]': ['']}, {'quantity[]': ['0']}, {'quantity[]': ['-2']},
+                      {'free_quantity[]': ['-1']}, {'mrp[]': ['0']}, {'sale_rate[]': ['120']},
+                      {'purchase_rate[]': ['150']}, {'discount_percentage[]': ['150']},
+                      {'invoice_date': '2099-01-01'}, {'supplier': ''},
+                      {'batch_number[]': ['az1'], 'expiry_date[]': ['2031-01-31']}):
+            response = self.purchase(**extra)
+            self.assertEqual(response.status_code, 302, extra)
+            self.assertEqual(PurchaseEntry.objects.count(), 0, extra)
+
+    def test_sold_purchase_stock_cannot_be_removed(self):
+        self.purchase()
+        entry = PurchaseEntry.objects.get()
+        batch = ProductBatch.objects.get(batch_number='NEW1')
+        batch.quantity = 3          # 7 sold
+        batch.save()
+        self.client.post(reverse('purchase_entry_delete', args=[entry.id]))
+        self.purchase(url=reverse('purchase_entry_edit', args=[entry.id]), **{'quantity[]': ['5']})
+        batch.refresh_from_db()
+        self.assertEqual(batch.quantity, 3)
+        self.assertEqual(entry.items.get().quantity, 10)
+        self.purchase(url=reverse('purchase_entry_edit', args=[entry.id]), **{'quantity[]': ['8']})
+        batch.refresh_from_db()
+        self.assertEqual(batch.quantity, 1)
+
+    def test_payment_and_return_rules(self):
+        from wholesaleApp.models import CustomerPayment, SupplierPayment, PurchaseReturn
+        for amount in ('-100', '0', 'abc'):
+            self.client.post(reverse('customer_payment_create'), {
+                'customer': self.customer.id, 'payment_date': '2026-07-13', 'amount': amount})
+            self.client.post(reverse('supplier_payment_create'), {
+                'supplier': self.supplier.id, 'payment_date': '2026-07-13', 'amount': amount})
+        self.assertEqual(CustomerPayment.objects.count(), 0)
+        self.assertEqual(SupplierPayment.objects.count(), 0)
+        for quantity in ('11', '-1'):
+            self.client.post(reverse('purchase_return_create'), {
+                'supplier': self.supplier.id, 'return_number': 'PR-1', 'return_date': '2026-07-13',
+                'product[]': [self.product.id], 'batch_id[]': [self.batch.id],
+                'batch_number[]': ['AZ1'], 'purchase_rate[]': ['60'], 'quantity[]': [quantity]})
+        self.assertEqual(PurchaseReturn.objects.count(), 0)
+
+    def test_master_rules(self):
+        customer = {'name': 'New Shop', 'mobile': '9876500009', 'area': self.area.id,
+                    'dl_number_1': 'DL1', 'customer_type': 'Retailer', 'opening_balance': '0',
+                    'credit_limit': '0', 'credit_days': '0'}
+        for extra in ({'mobile': '12345'}, {'gstin': 'WRONG'}, {'email': 'x@'}, {'pincode': '12'},
+                      {'credit_limit': '-1'}, {'dl_number_1': ''}, {'mobile': '9876500001'}):
+            self.client.post(reverse('createcustomer'), {**customer, **extra})
+        self.assertEqual(CustomerMaster.objects.count(), 1)
+        self.client.post(reverse('createcustomer'), {**customer, 'gstin': '27ABCDE1234F1Z5'})
+        self.assertEqual(CustomerMaster.objects.count(), 2)
+
+        product = {'name': 'Azee 500', 'company': self.company.id, 'product_type': self.p_type.id,
+                   'pack_size': '5 Tab'}
+        url = reverse('product_create')
+        for extra in ({}, {'pack_size': '3 Tab', 'units_per_strip': '0'},
+                      {'pack_size': '3 Tab', 'gst_rate': '120'}, {'pack_size': '3 Tab', 'hsn_code': 'AB'}):
+            self.client.post(url, {**product, **extra})
+        self.assertEqual(ProductMaster.objects.count(), 1)
+        self.client.post(url, {**product, 'pack_size': '3 Tab', 'hsn_code': '3004'})
+        self.assertEqual(ProductMaster.objects.count(), 2)
+
+    def test_old_imperfect_record_can_still_be_edited(self):
+        self.customer.mobile = '12345'
+        self.customer.gstin = 'OLD'
+        self.customer.save()
+        self.client.post(reverse('customer_edit', args=[self.customer.id]), {
+            'name': 'Renamed', 'mobile': '12345', 'gstin': 'OLD', 'area': self.area.id,
+            'dl_number_1': 'MH-123', 'customer_type': 'Retailer', 'opening_balance': '0',
+            'credit_limit': '0', 'credit_days': '0'})
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.name, 'Renamed')

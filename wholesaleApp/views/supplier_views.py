@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError
+from wholesaleApp.utils.validators import message_of, validate_supplier
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -217,6 +219,13 @@ def supplier_create(request):
         messages.error(request, "Access Denied: You do not have permission to add Supplier Master.")
         return redirect('supplier_list')
     if request.method == 'POST':
+        try:
+            validate_supplier(request.POST)
+        except ValidationError as error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('json') == 'true':
+                return JsonResponse({'status': 'error', 'message': message_of(error)}, status=400)
+            messages.error(request, message_of(error))
+            return redirect('supplier_create')
         state, state_code, is_out_state, state_error = _supplier_tax_state(
             request,
             request.POST.get('state', ''),
@@ -336,6 +345,11 @@ def supplier_edit(request, pk):
     supplier = get_object_or_404(SupplierMaster, pk=pk, is_deleted=False)
     
     if request.method == 'POST':
+        try:
+            validate_supplier(request.POST, supplier)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('supplier_edit', pk=supplier.pk)
         state, state_code, is_out_state, state_error = _supplier_tax_state(
             request,
             request.POST.get('state', ''),

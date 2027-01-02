@@ -1,3 +1,8 @@
+from django.core.exceptions import ValidationError
+from wholesaleApp.utils.validators import (
+    check_purchase_reversal, message_of, validate_batch_update, validate_payment,
+    validate_purchase, validate_purchase_order, validate_purchase_return,
+)
 from asyncio.log import logger
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -99,6 +104,12 @@ def po_create(request):
         supplier_id = request.POST.get('supplier')
         po_date = request.POST.get('po_date')
         po_number = request.POST.get('po_number')
+        
+        try:
+            validate_purchase_order(request.POST)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('po_create')
         
         # Create Purchase Order
         po = PurchaseOrder.objects.create(
@@ -286,6 +297,11 @@ def purchase_entry_create(request):
             messages.error(request, upload_error)
             return redirect('purchase_entry_create')
 
+        try:
+            validate_purchase(request.POST)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('purchase_entry_create')
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -326,7 +342,7 @@ def purchase_entry_create(request):
         
         for i in range(len(product_ids)):
             prod_id = product_ids[i]
-            batch_no = batches[i]
+            batch_no = batches[i].strip()
             exp_date = expiries[i]
             mrp_val = Decimal(mrps[i])
             pr_val = Decimal(p_rates[i])
@@ -498,6 +514,11 @@ def purchase_entry_edit(request, pk):
             messages.error(request, upload_error)
             return redirect('purchase_entry_edit', pk=entry.pk)
 
+        try:
+            validate_purchase(request.POST, entry=entry)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('purchase_entry_edit', pk=entry.pk)
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -518,7 +539,8 @@ def purchase_entry_edit(request, pk):
                     sale_rate=item.sale_rate
                 )
                 old_stock_qty = item.stock_quantity or Decimal(item.quantity + item.free_quantity)
-                batch.quantity = max(Decimal('0'), batch.quantity - old_stock_qty)
+                # Validated above: the new lines put back at least what was sold.
+                batch.quantity -= old_stock_qty
                 batch.save()
             except ProductBatch.DoesNotExist:
                 pass
@@ -565,7 +587,7 @@ def purchase_entry_edit(request, pk):
         
         for i in range(len(product_ids)):
             prod_id = product_ids[i]
-            batch_no = batches[i]
+            batch_no = batches[i].strip()
             exp_date = expiries[i]
             mrp_val = Decimal(mrps[i])
             pr_val = Decimal(p_rates[i])
@@ -660,6 +682,12 @@ def purchase_entry_delete(request, pk):
         messages.error(request, "Action Denied: This purchase entry falls within a closed Financial Year and cannot be deleted.")
         return redirect('purchase_entry_list')
     
+    try:
+        check_purchase_reversal(list(entry.items.all()))
+    except ValidationError as error:
+        messages.error(request, message_of(error))
+        return redirect('purchase_entry_list')
+    
     # 1. Revert stock additions
     for item in entry.items.all():
         try:
@@ -734,7 +762,11 @@ def supplier_payment_create(request):
         if is_date_in_closed_fy(payment_date):
             messages.error(request, "Action Denied: The selected payment date falls within a closed Financial Year.")
             return redirect('supplier_payment_list')
-        amount = Decimal(request.POST.get('amount', 0))
+        try:
+            amount = validate_payment(request.POST)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('supplier_payment_create')
         payment_mode = request.POST.get('payment_mode', 'Cash')
         reference_no = request.POST.get('reference_no', '')
         remarks = request.POST.get('remarks', '')
@@ -853,6 +885,11 @@ def purchase_return_create(request):
             messages.error(request, "Validation Error: Please select a supplier.")
             return redirect('purchase_return_create')
             
+        try:
+            validate_purchase_return(request.POST)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('purchase_return_create')
         supplier = get_object_or_404(SupplierMaster, id=supplier_id)
         
         # Parse return items
@@ -1259,6 +1296,11 @@ def api_batch_update(request, pk):
         data = json.loads(request.body.decode('utf-8'))
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': f"Invalid JSON payload: {str(e)}"}, status=400)
+
+    try:
+        validate_batch_update(data, batch)
+    except ValidationError as error:
+        return JsonResponse({'status': 'error', 'message': message_of(error)}, status=400)
 
     old_batch_no = batch.batch_number
     old_mrp = batch.mrp

@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError
+from wholesaleApp.utils.validators import message_of, record_id, validate_customer, validate_payment
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -65,6 +67,13 @@ def customer_create(request):
     subareas = SubareaMaster.objects.filter(is_active=True).select_related('area').order_by('name')
     if request.method == 'POST':
         # Form handling
+        try:
+            validate_customer(request.POST)
+        except ValidationError as error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('json') == 'true':
+                return JsonResponse({'status': 'error', 'message': message_of(error)}, status=400)
+            messages.error(request, message_of(error))
+            return redirect('createcustomer')
         mobile = request.POST.get('mobile', '').strip()
         if CustomerMaster.objects.filter(mobile=mobile, is_deleted=False).exists():
             error_message = 'A customer with this mobile number already exists.'
@@ -147,6 +156,11 @@ def customer_edit(request, pk):
     subareas = SubareaMaster.objects.filter(is_active=True).select_related('area').order_by('name')
     
     if request.method == 'POST':
+        try:
+            validate_customer(request.POST, customer)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('customer_edit', pk=customer.pk)
         dl_number_1 = request.POST.get('dl_number_1', '').strip()
         if not dl_number_1:
             messages.error(request, 'Drug Licence Number is required for every customer.')
@@ -561,7 +575,12 @@ def customer_payment_add(request):
         if is_date_in_closed_fy(payment_date):
             messages.error(request, "Action Denied: The selected payment date falls within a closed Financial Year.")
             return redirect('customer_ledger')
-        amount = Decimal(request.POST.get('amount', 0))
+        try:
+            payer = get_object_or_404(CustomerMaster, id=record_id(request.POST.get('customer'), 'customer'))
+            amount = validate_payment(request.POST, customer=payer)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('customer_ledger')
         payment_mode = request.POST.get('payment_mode', 'Cash')
         reference_no = request.POST.get('reference_no', '')
         remarks = request.POST.get('remarks', '')
@@ -733,7 +752,12 @@ def customer_payment_create(request):
             messages.error(request, "Validation Error: Please select a customer.")
             return redirect('customer_payment_create')
             
-        amount = Decimal(request.POST.get('amount', 0))
+        try:
+            payer = get_object_or_404(CustomerMaster, id=record_id(request.POST.get('customer'), 'customer'))
+            amount = validate_payment(request.POST, customer=payer)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('customer_payment_create')
         if amount <= 0:
             messages.error(request, "Validation Error: Amount received must be greater than ₹0.00.")
             return redirect('customer_payment_create')
@@ -813,7 +837,12 @@ def customer_payment_edit(request, pk):
             messages.error(request, "Validation Error: Please select a customer.")
             return redirect('customer_payment_edit', pk=payment.id)
             
-        new_amount = Decimal(request.POST.get('amount', 0))
+        try:
+            payer = get_object_or_404(CustomerMaster, id=record_id(request.POST.get('customer'), 'customer'))
+            new_amount = validate_payment(request.POST, customer=payer)
+        except ValidationError as error:
+            messages.error(request, message_of(error))
+            return redirect('customer_payment_edit', pk=payment.id)
         if new_amount <= 0:
             messages.error(request, "Validation Error: Amount received must be greater than ₹0.00.")
             return redirect('customer_payment_edit', pk=payment.id)

@@ -1,4 +1,6 @@
-﻿from django.shortcuts import render, redirect, get_object_or_404
+﻿from django.core.exceptions import ValidationError
+from wholesaleApp.utils.validators import message_of, validate_product
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
@@ -404,6 +406,13 @@ def product_create(request):
     custom_attributes = ProductAttributeDefinition.objects.filter(is_active=True).order_by('sort_order', 'name')
     
     if request.method == 'POST':
+        try:
+            validate_product(request.POST)
+        except ValidationError as error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('json') == 'true':
+                return JsonResponse({'status': 'error', 'message': message_of(error)}, status=400)
+            messages.error(request, message_of(error))
+            return redirect('product_create')
         name = request.POST.get('name')
         company_id = request.POST.get('company')
         drug_id = request.POST.get('drug_composition') if is_pharma else None if is_pharma else None
@@ -532,6 +541,13 @@ def product_edit(request, pk):
         attribute.current_value = attribute_values.get(attribute.pk)
     
     if request.method == 'POST':
+        try:
+            validate_product(request.POST, product)
+        except ValidationError as error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('json') == 'true':
+                return JsonResponse({'status': 'error', 'message': message_of(error)}, status=400)
+            messages.error(request, message_of(error))
+            return redirect('product_edit', pk=product.pk)
         name = request.POST.get('name')
         if name:
             product.name = name

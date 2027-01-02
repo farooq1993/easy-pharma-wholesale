@@ -1212,11 +1212,13 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
         const wrateVal = parseFloat(document.getElementById("entryWrate").value);
         const enteredWrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (enteredPrate * 1.05);
-        const wrate = enteredWrate / purchaseFactor;
+        // Auto-filled rates (cost + 5% / 10%) must never cross the MRP.
+        const capAuto = (value, entered, factor) => (mrp > 0 && Math.abs(entered - enteredPrate * factor) < 0.01) ? Math.min(value, mrp) : value;
+        const wrate = capAuto(enteredWrate / purchaseFactor, enteredWrate, 1.05);
 
         const rateCVal = parseFloat(document.getElementById("entryRateC").value);
         const enteredRateC = (!isNaN(rateCVal) && rateCVal > 0) ? rateCVal : 0.00;
-        const rateC = enteredRateC / purchaseFactor;
+        const rateC = capAuto(enteredRateC / purchaseFactor, enteredRateC, 1.10);
 
         const baseTaxable = qty * enteredPrate;
         const discAmt = baseTaxable * (discPct / 100);
