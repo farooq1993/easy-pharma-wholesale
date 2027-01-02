@@ -1,157 +1,98 @@
 {% extends 'includes/base.html' %}
-
 {% block title %}{{ page_title }}{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
-
 {% block content %}
-<div class="card shadow-sm">
-    <div class="card-header bg-white">
-        <h5 class="mb-0">{{ page_title }}</h5>
-    </div>
-    <div class="card-body">
-        <form method="POST" id="poForm">
-            {% csrf_token %}
-            
-            <!-- PO Header Info -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-4">
-                    <label class="form-label">PO Number <span class="text-danger">*</span></label>
-                    <input type="text" name="po_number" class="form-control" value="{{ auto_po_number }}" required readonly>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Supplier <span class="text-danger">*</span></label>
-                    <select name="supplier" class="form-select" required>
-                        <option value="">Select Supplier</option>
-                        {% for supplier in suppliers %}
-                        <option value="{{ supplier.id }}">{{ supplier.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">PO Date <span class="text-danger">*</span></label>
-                    <input type="date" name="po_date" class="form-control" value="{% now 'Y-m-d' %}" required>
-                </div>
-            </div>
-
-            <!-- Items Section -->
-            <div class="border-top pt-4">
-                <h5>Order Items</h5>
-                <div class="table-responsive">
-                    <table class="table table-bordered align-middle" id="itemsTable">
-                        <thead class="table-light text-center">
-                            <tr>
-                                <th style="width: 40%;">Product / Medicine</th>
-                                <th style="width: 20%;">Qty (Packs)</th>
-                                <th style="width: 20%;">Expected Rate (₹)</th>
-                                <th style="width: 15%;">Total (₹)</th>
-                                <th style="width: 5%;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <!-- Dynamic Rows will be appended here -->
-                        </tbody>
-                    </table>
-                </div>
-                
-                <button type="button" class="btn btn-outline-primary mb-4" onclick="addNewRow()">
-                    <i class="bi bi-plus-circle"></i> Add Row
-                </button>
-            </div>
-
-            <!-- Total PO Value Summary -->
-            <div class="row justify-content-end mb-4">
-                <div class="col-md-4">
-                    <div class="card bg-light border-0">
-                        <div class="card-body py-3 px-4">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0 text-muted">Grand Total:</h6>
-                                <h4 class="mb-0 text-primary" id="grandTotal">₹0.00</h4>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Action buttons -->
-            <div class="d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-lg px-5">Place Purchase Order</button>
-                <a href="{% url 'po_list' %}" class="btn btn-secondary btn-lg px-5">Cancel</a>
-            </div>
-        </form>
-    </div>
-</div>
-
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><h4 class="mb-1">Create Purchase Order</h4><div class="small text-muted">Prepare a supplier order. Stock is not changed until the supplier bill is recorded.</div></div><a href="{% url 'po_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Orders</a></div>
+{% if form_errors %}<div class="alert alert-danger"><div class="fw-semibold mb-1">Please correct the following:</div><ul class="mb-0">{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" id="poForm" novalidate>{% csrf_token %}
+<div class="card mb-3"><div class="card-header bg-white fw-semibold">Order Details</div><div class="card-body"><div class="row g-3">
+<div class="col-12 col-md-4"><label class="form-label">PO Number <span class="text-danger">*</span></label><input name="po_number" class="form-control" value="{{ form_values.po_number|default:auto_po_number }}" required maxlength="50"></div>
+<div class="col-12 col-md-4"><label class="form-label">Supplier <span class="text-danger">*</span></label><select name="supplier" class="form-select" required><option value="">Select supplier</option>{% for supplier in suppliers %}<option value="{{ supplier.id }}" {% if form_values.supplier == supplier.id|stringformat:"s" %}selected{% endif %}>{{ supplier.name }}</option>{% endfor %}</select></div>
+<div class="col-12 col-md-4"><label class="form-label">PO Date <span class="text-danger">*</span></label><input type="date" name="po_date" class="form-control" value="{{ form_values.po_date }}" required></div>
+</div></div></div>
+<div class="card mb-3"><div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><div><div class="fw-semibold">Order Items</div><small class="text-muted">Enter requested quantity in packs and expected purchase rate per pack.</small></div><button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn"><i class="bi bi-plus-lg me-1"></i>Add Medicine</button></div>
+<div class="card-body p-0"><div class="table-responsive"><table class="table table-bordered align-middle mb-0" id="itemsTable"><thead class="table-light"><tr><th style="min-width:260px">Medicine</th><th style="min-width:120px">Qty (Packs)</th><th style="min-width:160px">Expected Rate (₹)</th><th class="text-end" style="min-width:140px">Line Total</th><th class="text-center" style="width:60px">Remove</th></tr></thead><tbody id="poItemsBody"></tbody></table></div></div>
+<div class="card-footer bg-white"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><span class="text-muted small"><span id="itemCount">0</span> medicine(s)</span><div class="text-end"><div class="small text-muted">Expected order value</div><div class="fs-3 fw-bold text-primary" id="grandTotal">₹0.00</div></div></div></div></div>
+<div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-primary btn-lg" id="savePoBtn"><i class="bi bi-check2-circle me-1"></i>Save as Draft</button><a href="{% url 'po_list' %}" class="btn btn-outline-secondary btn-lg">Cancel</a></div>
+</form>
+<script type="application/json" id="po-products-data">[
+{% for product in products %}
+{"id":{{ product.id|escapejs|safe|default:"null" }},"name":"{{ product.name|escapejs }}","pack_size":"{{ product.pack_size|escapejs }}"}{% if not forloop.last %},{% endif %}
+{% endfor %}
+]</script>
+{{ initial_rows|json_script:"po-initial-rows" }}
 <script>
-    // Inject active product list as JSON for client-side selection
-    const productsList = [
-        {% for product in products %}
-        { id: "{{ product.id }}", name: "{{ product.name }}", pack: "{{ product.pack_size }}" },
-        {% endfor %}
-    ];
+(function () {
+    const products = JSON.parse(document.getElementById('po-products-data').textContent || '[]');
+    const initialRows = JSON.parse(document.getElementById('po-initial-rows').textContent || '[]');
+    const body = document.getElementById('poItemsBody');
+    let rowCounter = 0;
+    const money = value => '₹' + (Number(value) || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
 
-    function addNewRow() {
-        const tableBody = document.querySelector("#itemsTable tbody");
-        const rowId = tableBody.children.length;
-        
-        let productOptions = `<option value="">Select Product</option>`;
-        productsList.forEach(prod => {
-            productOptions += `<option value="${prod.id}">${prod.name} (${prod.pack})</option>`;
+    function addRow(data = {}) {
+        const id = rowCounter++;
+        const row = document.createElement('tr');
+        row.dataset.rowId = id;
+        const productCell = document.createElement('td');
+        const select = document.createElement('select');
+        select.name = 'product[]'; select.className = 'form-select'; select.required = true;
+        const placeholder = new Option('Select medicine', '');
+        select.add(placeholder);
+        products.forEach(product => select.add(new Option(product.name + (product.pack_size ? ' (' + product.pack_size + ')' : ''), product.id)));
+        select.value = String(data.product || '');
+
+        const qtyCell = document.createElement('td');
+        const qty = document.createElement('input');
+        qty.type='number'; qty.name='quantity[]'; qty.className='form-control text-end'; qty.min='1'; qty.step='1'; qty.required=true; qty.value=data.quantity || '1';
+
+        const rateCell = document.createElement('td');
+        const rate = document.createElement('input');
+        rate.type='number'; rate.name='expected_rate[]'; rate.className='form-control text-end'; rate.min='0'; rate.step='0.01'; rate.required=true; rate.placeholder='0.00'; rate.value=data.expected_rate || '';
+
+        const totalCell = document.createElement('td'); totalCell.className='text-end fw-semibold'; totalCell.textContent='₹0.00';
+        const actionCell = document.createElement('td'); actionCell.className='text-center';
+        const remove = document.createElement('button'); remove.type='button'; remove.className='btn btn-sm btn-outline-danger'; remove.innerHTML='<i class="bi bi-trash"></i>'; remove.title='Remove item';
+        remove.addEventListener('click', () => { row.remove(); recalculate(); });
+        [productCell,qtyCell,rateCell,totalCell,actionCell].forEach(cell=>row.appendChild(cell));
+        productCell.appendChild(select); qtyCell.appendChild(qty); rateCell.appendChild(rate); actionCell.appendChild(remove);
+        [qty,rate].forEach(input=>input.addEventListener('input', recalculate));
+        body.appendChild(row);
+        recalculate();
+    }
+
+    function recalculate() {
+        let total=0, count=0;
+        body.querySelectorAll('tr').forEach(row=>{
+            const qty=Number(row.querySelector('[name="quantity[]"]').value)||0;
+            const rate=Number(row.querySelector('[name="expected_rate[]"]').value)||0;
+            const line=qty*rate;
+            row.children[3].textContent=money(line);
+            if(row.querySelector('[name="product[]"]').value) count++;
+            total+=line;
         });
-
-        const newRowHTML = `
-            <tr id="row-${rowId}">
-                <td>
-                    <select name="product[]" class="form-select select-product" required>
-                        ${productOptions}
-                    </select>
-                </td>
-                <td>
-                    <input type="number" name="quantity[]" class="form-control text-center quantity-input" min="1" value="1" required oninput="calculateRow(${rowId})">
-                </td>
-                <td>
-                    <input type="number" name="expected_rate[]" class="form-control text-end rate-input" step="0.01" min="0" placeholder="0.00" required oninput="calculateRow(${rowId})">
-                </td>
-                <td class="text-end fw-bold">
-                    ₹<span class="row-total">0.00</span>
-                </td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteRow(${rowId})">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </td>
-            </tr>
-        `;
-        tableBody.insertAdjacentHTML('beforeend', newRowHTML);
+        document.getElementById('grandTotal').textContent=money(total);
+        document.getElementById('itemCount').textContent=count;
     }
 
-    function deleteRow(id) {
-        const row = document.getElementById(`row-${id}`);
-        row.remove();
-        calculateGrandTotal();
-    }
-
-    function calculateRow(id) {
-        const row = document.getElementById(`row-${id}`);
-        const qty = parseInt(row.querySelector(".quantity-input").value) || 0;
-        const rate = parseFloat(row.querySelector(".rate-input").value) || 0;
-        
-        const total = qty * rate;
-        row.querySelector(".row-total").textContent = total.toFixed(2);
-        
-        calculateGrandTotal();
-    }
-
-    function calculateGrandTotal() {
-        let total = 0;
-        document.querySelectorAll(".row-total").forEach(span => {
-            total += parseFloat(span.textContent) || 0;
-        });
-        document.getElementById("grandTotal").textContent = "₹" + total.toFixed(2);
-    }
-
-    // Add first row on page load
-    window.onload = function() {
-        addNewRow();
-    };
+    document.getElementById('addRowBtn').addEventListener('click',()=>addRow());
+    document.getElementById('poForm').addEventListener('submit', event=>{
+        const rows=[...body.querySelectorAll('tr')];
+        if(!rows.length){event.preventDefault(); alert('Add at least one medicine.'); return;}
+        const seen=new Set();
+        for(const row of rows){
+            const product=row.querySelector('[name="product[]"]').value;
+            const qty=Number(row.querySelector('[name="quantity[]"]').value);
+            const rate=Number(row.querySelector('[name="expected_rate[]"]').value);
+            if(!product || !Number.isInteger(qty) || qty<=0 || !Number.isFinite(rate) || rate<0){
+                event.preventDefault(); alert('Please select a medicine and enter a valid quantity and expected rate for every row.'); return;
+            }
+            if(seen.has(product)){event.preventDefault(); alert('Duplicate medicine found. Combine its quantity into one row.'); return;}
+            seen.add(product);
+        }
+        const button=document.getElementById('savePoBtn');
+        button.disabled=true; button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Saving Purchase Order...';
+    });
+    if(initialRows.length) initialRows.forEach(addRow); else addRow();
+})();
 </script>
 {% endblock %}
