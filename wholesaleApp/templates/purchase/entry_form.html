@@ -136,7 +136,7 @@
 </script>
 
 <div class="container-fluid px-0">
-    <form method="POST" id="entryForm">
+    <form method="POST" id="entryForm" enctype="multipart/form-data">
         {% csrf_token %}
 
         <!-- Top Header Action Buttons -->
@@ -192,6 +192,19 @@
                                 <input type="date" name="invoice_date" id="invoiceDate" class="form-control billing-input" value="{% now 'Y-m-d' %}" required>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Supplier Bill Attachment -->
+                <div class="card shadow-sm border-0 rounded-4 mb-4">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                            <h6 class="fw-bold text-dark mb-0"><i class="bi bi-paperclip text-primary me-2"></i>Supplier Bill Photo / PDF</h6>
+                            <span class="badge bg-light text-muted border">Optional · Max 10 MB</span>
+                        </div>
+                        <input type="file" name="bill_attachment" id="billAttachment" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
+                        <div class="form-text">Upload a clear photo or PDF of the original supplier invoice. It will be saved with this purchase entry.</div>
+                        <div id="billAttachmentPreview" class="small text-success mt-2" aria-live="polite"></div>
                     </div>
                 </div>
 
@@ -475,6 +488,9 @@
         </div>
     </form>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () { const input=document.getElementById('billAttachment'); const preview=document.getElementById('billAttachmentPreview'); if(input && preview) input.addEventListener('change', function(){ const f=this.files && this.files[0]; preview.textContent=f ? ('Selected: '+f.name+' ('+(f.size/1024/1024).toFixed(2)+' MB)') : ''; if(f && f.size>10*1024*1024){ preview.textContent='File exceeds 10 MB. Please choose a smaller file.'; preview.classList.remove('text-success'); preview.classList.add('text-danger'); this.value=''; } else { preview.classList.remove('text-danger'); preview.classList.add('text-success'); } }); });
+</script>
 
 <!-- ==================== SAVE CONFIRMATION MODAL (SAVE OR CANCEL) ==================== -->
 <div class="modal fade" id="saveConfirmModal" tabindex="-1" aria-labelledby="saveConfirmModalLabel" aria-hidden="true">
@@ -1315,7 +1331,7 @@
         const rateC = enteredRateC / purchaseFactor;
 
         // Calc line totals (GST reduced by discount)
-        const baseTaxable = qty * enteredPrate;
+        const baseTaxable = qty * prate;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
@@ -2471,19 +2487,17 @@
         }
     }
 
-    function processBillScan(presetType = '') {
+    function processBillScan() {
         const fileInput = document.getElementById('scanFileInput');
         const formData = new FormData();
         const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-        if (presetType) {
-            formData.append('sample_type', presetType);
-        } else if (fileInput && fileInput.files && fileInput.files.length > 0) {
-            formData.append('bill_file', fileInput.files[0]);
-        } else {
-            showToast("Please select an invoice file/photo or click a 1-Click AI Preset!", "warning");
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+            showToast("Please select the supplier invoice photo or PDF.", "warning");
             return;
         }
+        const selectedBillFile = fileInput.files[0];
+        formData.append('bill_file', selectedBillFile);
 
         const scanLoading = document.getElementById('scanLoadingState');
         const scanControls = document.getElementById('scanStep1Controls');
@@ -2504,6 +2518,16 @@
                 currentScannedData = data;
                 scannedItemRows = [...data.items];
 
+                // Keep the exact scanned original attached to the purchase form for saving.
+                const savedBillInput = document.getElementById('billAttachment');
+                if (savedBillInput && selectedBillFile) {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(selectedBillFile);
+                    savedBillInput.files = transfer.files;
+                    const preview = document.getElementById('billAttachmentPreview');
+                    if (preview) preview.textContent = 'Scanned bill will also be saved with this purchase entry: ' + selectedBillFile.name;
+                }
+
                 // Populate Step 2 Header Controls
                 const suppEl = document.getElementById('previewSupplierName');
                 const invNoEl = document.getElementById('previewInvoiceNo');
@@ -2513,7 +2537,9 @@
                 if (suppEl) suppEl.value = data.supplier_name || '';
                 if (invNoEl) invNoEl.value = data.invoice_number || '';
                 if (invDateEl) invDateEl.value = data.invoice_date || '';
-                if (payModeEl && data.payment_mode) payModeEl.value = data.payment_mode;
+                const dueEl = document.getElementById('previewDueDate');
+                if (dueEl) dueEl.value = data.due_date || '';
+                if (payModeEl) payModeEl.value = data.payment_mode || '';
 
                 // Show Missing Master Alert if any items were not matched
                 const missingAlert = document.getElementById('previewMissingAlert');
@@ -2537,10 +2563,6 @@
             if (scanControls) scanControls.classList.remove('d-none');
             showToast("Scan error: " + err, "danger");
         });
-    }
-
-    function scanBillPreset(presetType) {
-        processBillScan(presetType);
     }
 
     function renderScannedPreviewTable() {
@@ -2658,67 +2680,43 @@
     }
 
     function insertScannedRowToTable(item) {
-        let pid = item.product_id;
-        let prodName = item.product_name;
-
+        const pid = item.product_id;
         if (!pid || !productCatalog[pid]) {
-            if (productList.length > 0) {
-                pid = productList[0].id;
-            } else {
-                pid = Object.keys(productCatalog)[0] || '1';
-            }
+            return false;
         }
 
-        const batch = item.batch_number || 'B2401';
-        const expiryMask = item.expiry_date || '12/27';
-        const expiryReal = resolveExpiryDate(expiryMask) || '2027-12-31';
-
-        const qty = (item.quantity !== undefined && item.quantity !== null && !isNaN(parseInt(item.quantity))) ? Math.max(0, parseInt(item.quantity)) : 0;
-        const freeQty = (item.free_quantity !== undefined && item.free_quantity !== null && !isNaN(parseInt(item.free_quantity))) ? Math.max(0, parseInt(item.free_quantity)) : 0;
-        const prate = (item.purchase_rate !== undefined && item.purchase_rate !== null && !isNaN(parseFloat(item.purchase_rate))) ? Math.max(0, parseFloat(item.purchase_rate)) : 0.0;
-        const discPct = parseFloat(item.discount_percent) || 0;
-        const gstPct = parseFloat(item.gst_rate) || 12.0;
-        const mrp = parseFloat(item.mrp) || (prate * 1.3);
-
-        const wrateVal = parseFloat(item.wholesale_rate);
-        const wrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (prate * 1.05);
-
-        const srateVal = parseFloat(item.sale_rate);
-        const srate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
-
-        const baseTaxable = qty * enteredPrate;
-        const discAmt = baseTaxable * (discPct / 100);
-        const taxableAfterDisc = baseTaxable - discAmt;
-        const gstAmt = taxableAfterDisc * (gstPct / 100);
-        const lineTotal = taxableAfterDisc + gstAmt;
+        const prodName = item.product_name || productCatalog[pid].name || 'Matched product';
+        const batch = item.batch_number || '';
+        const expiryMask = item.expiry_date || '';
+        const expiryReal = expiryMask ? resolveExpiryDate(expiryMask) : '';
+        const qty = item.quantity !== null && item.quantity !== undefined ? Math.max(0, parseInt(item.quantity) || 0) : 0;
+        const freeQty = item.free_quantity !== null && item.free_quantity !== undefined ? Math.max(0, parseInt(item.free_quantity) || 0) : 0;
+        const prate = item.purchase_rate !== null && item.purchase_rate !== undefined ? Math.max(0, parseFloat(item.purchase_rate) || 0) : 0;
+        const discPct = item.discount_percent !== null && item.discount_percent !== undefined ? (parseFloat(item.discount_percent) || 0) : 0;
+        const gstPct = item.gst_rate !== null && item.gst_rate !== undefined ? (parseFloat(item.gst_rate) || 0) : 0;
+        const mrp = item.mrp !== null && item.mrp !== undefined ? (parseFloat(item.mrp) || 0) : 0;
+        const wrate = item.wholesale_rate !== null && item.wholesale_rate !== undefined ? (parseFloat(item.wholesale_rate) || 0) : 0;
+        const srate = item.sale_rate !== null && item.sale_rate !== undefined ? (parseFloat(item.sale_rate) || 0) : 0;
+        const lineTotal = item.line_amount !== null && item.line_amount !== undefined
+            ? (parseFloat(item.line_amount) || 0)
+            : ((qty * prate) * (1 - discPct / 100) * (1 + gstPct / 100));
 
         const rowId = itemRowCounter++;
         const tableBody = document.querySelector("#invoiceTable tbody");
-        if (!tableBody) return;
+        if (!tableBody) return false;
 
         const rowHTML = `
-            <tr id="item-row-${rowId}" data-taxable="${taxableAfterDisc.toFixed(2)}" data-discount="${discAmt.toFixed(2)}" data-gst="${gstAmt.toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
-                <td class="text-start fw-bold">
-                    ${prodName}
-                    <input type="hidden" name="product[]" value="${pid}">
-                </td>
-                <td>
-                    <code>${batch}</code>
-                    <input type="hidden" name="batch_number[]" value="${batch}">
-                </td>
-                <td>
-                    ${expiryMask}
-                    <input type="hidden" name="expiry_date[]" value="${expiryReal}">
-                </td>
+            <tr id="item-row-${rowId}" data-taxable="${(qty * prate * (1 - discPct / 100)).toFixed(2)}" data-discount="${(qty * prate * discPct / 100).toFixed(2)}" data-gst="${(lineTotal - qty * prate * (1 - discPct / 100)).toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
+                <td class="text-start fw-bold">${prodName}<input type="hidden" name="product[]" value="${pid}"></td>
+                <td><code>${batch}</code><input type="hidden" name="batch_number[]" value="${batch}"></td>
+                <td>${expiryMask}<input type="hidden" name="expiry_date[]" value="${expiryReal || ''}"></td>
                 <td class="fw-bold">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">+${freeQty}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
-                <td class="fw-semibold">₹${taxableAfterDisc.toFixed(2)}</td>
-                <td>₹${wrate.toFixed(2)}</td>
-                <td>₹${srate.toFixed(2)}</td>
-                <td>₹${mrp.toFixed(2)}</td>
+                <td class="fw-semibold">₹${(qty * prate * (1 - discPct / 100)).toFixed(2)}</td>
+                <td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
                     <input type="hidden" name="mrp[]" value="${mrp.toFixed(2)}">
@@ -2731,21 +2729,15 @@
                     <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
-                    
-                    <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item">
-                        <i class="bi bi-pencil-fill"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger border-0 rounded-circle" onclick="removeItemRow(${rowId})" title="Delete Item">
-                        <i class="bi bi-trash-fill"></i>
-                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item"><i class="bi bi-pencil-fill"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger border-0 rounded-circle" onclick="removeItemRow(${rowId})" title="Delete Item"><i class="bi bi-trash-fill"></i></button>
                 </td>
-            </tr>
-        `;
-
+            </tr>`;
         tableBody.insertAdjacentHTML('beforeend', rowHTML);
         const emptyMsg = document.getElementById("emptyTableMessage");
         if (emptyMsg) emptyMsg.classList.add("d-none");
         recalculateOrderSummary();
+        return true;
     }
 
     function applyScannedBillToInvoice() {
@@ -2755,33 +2747,32 @@
         const invNoEl = document.getElementById('previewInvoiceNo');
         const invDateEl = document.getElementById('previewInvoiceDate');
         const payModeEl = document.getElementById('previewPaymentMode');
+        const dueDateEl = document.getElementById('previewDueDate');
 
         const supplierName = suppNameEl ? suppNameEl.value.trim() : '';
         const invoiceNo = invNoEl ? invNoEl.value.trim() : '';
         const invoiceDate = invDateEl ? invDateEl.value.trim() : '';
         const paymentMode = payModeEl ? payModeEl.value : '';
+        const dueDate = dueDateEl ? dueDateEl.value.trim() : '';
 
         // 1. Header Information
-        if (supplierName) {
-            const suppSearch = document.getElementById('supplierSearch');
-            if (suppSearch) suppSearch.value = supplierName;
-            const matchedSupp = supplierList.find(s => s.name.toLowerCase().includes(supplierName.split(' ')[0].toLowerCase()));
-            if (matchedSupp) {
-                const suppSel = document.getElementById('supplierSelect');
-                if (suppSel) suppSel.value = matchedSupp.id;
-            }
+        const matchedSupp = supplierList.find(s => s.name.toLowerCase() === supplierName.toLowerCase());
+        if (matchedSupp) {
+            document.getElementById('supplierSearch').value = matchedSupp.name;
+            document.getElementById('supplierSelect').value = matchedSupp.id;
+        } else if (supplierName) {
+            document.getElementById('supplierSearch').value = supplierName;
+            document.getElementById('supplierSelect').value = '';
+            showToast("Supplier not found in master. Select or add the correct supplier before saving.", "warning");
         }
-        if (invoiceNo) {
-            const invNoInput = document.getElementById('invoiceNumber');
-            if (invNoInput) invNoInput.value = invoiceNo;
-        }
-        if (invoiceDate) {
-            const invDateInput = document.getElementById('invoiceDate');
-            if (invDateInput) invDateInput.value = invoiceDate;
-        }
-        if (paymentMode) {
-            const payTypeInput = document.getElementById('paymentType');
-            if (payTypeInput) payTypeInput.value = paymentMode;
+        if (invoiceNo) document.getElementById('invoiceNumber').value = invoiceNo;
+        if (invoiceDate) document.getElementById('invoiceDate').value = invoiceDate;
+        if (paymentMode) document.getElementById('paymentType').value = paymentMode;
+        if (currentScannedData) {
+            if (currentScannedData.gross_amount != null) document.getElementById('inputGross').value = currentScannedData.gross_amount;
+            if (currentScannedData.discount_total != null) document.getElementById('inputDiscount').value = currentScannedData.discount_total;
+            if (currentScannedData.gst_amount != null) document.getElementById('inputGst').value = currentScannedData.gst_amount;
+            if (currentScannedData.net_amount != null) document.getElementById('inputNet').value = currentScannedData.net_amount;
         }
 
         // 2. Insert edited items from table into main purchase entry table
@@ -2802,10 +2793,18 @@
             const qty = qtyInput && qtyInput.value !== "" ? Math.max(0, parseInt(qtyInput.value) || 0) : (item.quantity || 0);
             const freeQty = freeInput && freeInput.value !== "" ? Math.max(0, parseInt(freeInput.value) || 0) : (item.free_quantity || 0);
             const prate = prateInput && prateInput.value !== "" ? Math.max(0, parseFloat(prateInput.value) || 0) : (item.purchase_rate || 0);
-            const mrp = mrpInput ? parseFloat(mrpInput.value) || (prate * 1.3) : item.mrp;
-            const gst = gstInput ? parseFloat(gstInput.value) || 12 : item.gst_rate;
+            const mrp = mrpInput ? (mrpInput.value === '' ? 0 : parseFloat(mrpInput.value)) : (item.mrp ?? 0);
+            const gst = gstInput ? (gstInput.value === '' ? null : parseFloat(gstInput.value)) : item.gst_rate;
 
-            insertScannedRowToTable({
+            if (!item.product_id || !productCatalog[item.product_id]) {
+                showToast('Product not matched: ' + prodName + '. Add it to Product Master before loading this row.', 'warning');
+                return;
+            }
+            if (!batchNo || !expiryDate || !qty || prate <= 0 || mrp <= 0 || gst === null || gst === undefined || Number.isNaN(gst)) {
+                showToast('Complete batch, expiry, quantity, purchase rate, MRP and GST for ' + prodName + ' before loading it.', 'warning');
+                return;
+            }
+            const inserted = insertScannedRowToTable({
                 product_id: item.product_id,
                 product_name: prodName,
                 batch_number: batchNo,
@@ -2815,11 +2814,12 @@
                 purchase_rate: prate,
                 mrp: mrp,
                 gst_rate: gst,
-                sale_rate: mrp > 0 ? mrp : prate * 1.15,
-                wholesale_rate: prate * 1.05,
-                discount_percent: 0.0
+                sale_rate: item.sale_rate ?? mrp,
+                wholesale_rate: item.wholesale_rate ?? 0,
+                discount_percent: item.discount_percent ?? 0,
+                line_amount: item.line_amount
             });
-            loadedCount++;
+            if (inserted) loadedCount++;
         });
 
         const modalEl = document.getElementById('scanPurchaseModal');
@@ -2828,7 +2828,7 @@
             if (modal) modal.hide();
         }
 
-        showToast(`AI Scan purchase loaded successfully! Transferred ${loadedCount} items to invoice.`, "success");
+        showToast(`Loaded ${loadedCount} matched items. Check missing products and totals before saving.`, loadedCount ? "success" : "warning");
     }
 </script>
 
@@ -2926,12 +2926,10 @@
                             <input type="file" id="scanFileInput" class="form-control form-control-lg" accept="image/*,application/pdf" capture="environment">
                             <div class="form-text extra-small text-muted">Supports JPG, PNG, WEBP, or PDF invoice files. Camera capture supported on mobile.</div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold"><i class="bi bi-magic me-1"></i> 1-Click AI Sample Presets</label>
-                            <div class="d-flex flex-wrap gap-2">
-                                <button type="button" class="btn btn-primary rounded-pill px-3 fw-bold" onclick="scanBillPreset('cubit')">Cubit Life Sciences Bill</button>
-                                <button type="button" class="btn btn-outline-success rounded-pill px-3" onclick="scanBillPreset('cipla')">Cipla Bill</button>
-                                <button type="button" class="btn btn-outline-warning text-dark rounded-pill px-3" onclick="scanBillPreset('mankind')">Mankind Bill</button>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="small text-muted">
+                                <i class="bi bi-shield-check text-success me-1"></i>
+                                Upload the actual supplier invoice. Gemini extracts the visible details; review every field before saving.
                             </div>
                         </div>
                     </div>
@@ -2981,8 +2979,9 @@
                         <div class="col-md-2">
                             <label class="form-label extra-small fw-bold text-muted uppercase mb-1">Payment Mode</label>
                             <select id="previewPaymentMode" class="form-select form-select-sm">
+                                <option value="">Not detected</option>
                                 <option value="Cash">Cash</option>
-                                <option value="Credit" selected>Credit</option>
+                                <option value="Credit">Credit</option>
                             </select>
                         </div>
                     </div>

@@ -117,7 +117,7 @@
 </script>
 
 <div class="container-fluid px-0">
-    <form method="POST" id="entryForm">
+    <form method="POST" id="entryForm" enctype="multipart/form-data">
         {% csrf_token %}
 
         <!-- Top Header Action Buttons -->
@@ -168,6 +168,22 @@
                                 <input type="date" name="invoice_date" id="invoiceDate" class="form-control billing-input" value="{{ entry.invoice_date|date:'Y-m-d' }}" required>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Supplier Bill Attachment -->
+                <div class="card shadow-sm border-0 rounded-4 mb-4">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                            <h6 class="fw-bold text-dark mb-0"><i class="bi bi-paperclip text-primary me-2"></i>Supplier Bill Photo / PDF</h6>
+                            <span class="badge bg-light text-muted border">Optional · Max 10 MB</span>
+                        </div>
+                        {% if entry.bill_attachment_data %}
+                        <div class="small mb-2"><i class="bi bi-file-earmark-check text-success me-1"></i>Current attachment: <a href="{% url 'purchase_bill_attachment' entry.pk %}" target="_blank" rel="noopener">View saved bill</a></div>
+                        {% endif %}
+                        <input type="file" name="bill_attachment" id="billAttachment" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
+                        <div class="form-text">Choose a new file only if you want to replace the current attachment. Leave blank to keep it.</div>
+                        <div id="billAttachmentPreview" class="small text-success mt-2" aria-live="polite"></div>
                     </div>
                 </div>
 
@@ -435,6 +451,9 @@
         </div>
     </form>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () { const input=document.getElementById('billAttachment'); const preview=document.getElementById('billAttachmentPreview'); if(input && preview) input.addEventListener('change', function(){ const f=this.files && this.files[0]; preview.textContent=f ? ('Selected: '+f.name+' ('+(f.size/1024/1024).toFixed(2)+' MB)') : ''; if(f && f.size>10*1024*1024){ preview.textContent='File exceeds 10 MB. Please choose a smaller file.'; preview.classList.remove('text-success'); preview.classList.add('text-danger'); this.value=''; } else { preview.classList.remove('text-danger'); preview.classList.add('text-success'); } }); });
+</script>
 
 <!-- ==================== SAVE CONFIRMATION MODAL (SAVE OR CANCEL) ==================== -->
 <div class="modal fade" id="saveConfirmModal" tabindex="-1" aria-labelledby="saveConfirmModalLabel" aria-hidden="true">

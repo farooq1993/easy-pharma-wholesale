@@ -78,6 +78,9 @@ class PurchaseEntry(TenantModel):
     supplier = models.ForeignKey(SupplierMaster, on_delete=models.PROTECT, related_name='purchase_entries', verbose_name="Supplier")
     entry_date = models.DateField(auto_now_add=True, verbose_name="Date Recorded")
     invoice_date = models.DateField(verbose_name="Invoice Date")
+    bill_attachment_data = models.BinaryField(blank=True, null=True, verbose_name="Supplier Bill Data")
+    bill_attachment_name = models.CharField(max_length=255, blank=True, default="")
+    bill_attachment_content_type = models.CharField(max_length=100, blank=True, default="")
     payment_type = models.CharField(max_length=10, choices=(('Cash', 'Cash'), ('Credit', 'Credit')), default='Credit', verbose_name="Payment Type")
     
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Gross Amount (₹)")

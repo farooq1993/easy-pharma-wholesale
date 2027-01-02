@@ -148,6 +148,26 @@ def po_create(request):
     return render(request, 'purchase/po_form.html', context)
 
 
+
+ALLOWED_PURCHASE_BILL_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}
+MAX_PURCHASE_BILL_SIZE = 10 * 1024 * 1024  # 10 MB
+
+def _validate_purchase_bill_upload(uploaded_file):
+    """Validate supplier bill attachments before writing stock/accounting records."""
+    if not uploaded_file:
+        return None
+    import os
+    extension = os.path.splitext(uploaded_file.name)[1].lower()
+    if extension not in ALLOWED_PURCHASE_BILL_EXTENSIONS:
+        return "Only JPG, PNG, WEBP images or PDF supplier bills are allowed."
+    if uploaded_file.size > MAX_PURCHASE_BILL_SIZE:
+        return "Supplier bill attachment must be 10 MB or smaller."
+    content_type = (getattr(uploaded_file, 'content_type', '') or '').lower()
+    allowed_types = {'image/jpeg', 'image/png', 'image/webp', 'application/pdf'}
+    if content_type and content_type not in allowed_types:
+        return "The uploaded file type is not supported. Please upload a bill image or PDF."
+    return None
+
 # ==================== PURCHASE ENTRY (INVOICE) VIEWS ====================
 @login_required
 def purchase_entry_list(request):
@@ -258,6 +278,12 @@ def purchase_entry_create(request):
         if is_date_in_closed_fy(invoice_date):
             messages.error(request, "Action Denied: The selected invoice date falls within a closed Financial Year.")
             return redirect('purchase_entry_list')
+        bill_attachment = request.FILES.get('bill_attachment')
+        upload_error = _validate_purchase_bill_upload(bill_attachment)
+        if upload_error:
+            messages.error(request, upload_error)
+            return redirect('purchase_entry_create')
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -269,6 +295,9 @@ def purchase_entry_create(request):
             supplier_id=supplier_id,
             invoice_number=invoice_number,
             invoice_date=invoice_date,
+            bill_attachment_data=bill_attachment.read() if bill_attachment else None,
+            bill_attachment_name=bill_attachment.name if bill_attachment else '',
+            bill_attachment_content_type=getattr(bill_attachment, 'content_type', '') if bill_attachment else '',
             payment_type=payment_type,
             gross_amount=gross_amount,
             discount_amount=discount_amount,
@@ -377,6 +406,40 @@ def purchase_entry_create(request):
 
 
 @login_required
+
+@login_required
+def purchase_bill_attachment(request, pk):
+    """Stream a private bill only to users with purchase access in the active tenant."""
+    from django.http import FileResponse, Http404
+    from wholesaleApp.views.security_helpers import has_feature_access
+
+    if not (
+        has_feature_access(request.user, 'purchase_view')
+        or has_feature_access(request.user, 'purchase_create')
+        or has_feature_access(request.user, 'purchase_edit')
+    ):
+        messages.error(request, "Access denied: you do not have permission to view purchase bills.")
+        return redirect('home')
+
+    entry = get_object_or_404(PurchaseEntry, pk=pk)
+    if not entry.bill_attachment_data:
+        raise Http404("No supplier bill is attached to this purchase entry.")
+
+    from io import BytesIO
+    import mimetypes
+    import os
+    content_type = entry.bill_attachment_content_type or mimetypes.guess_type(entry.bill_attachment_name)[0] or "application/octet-stream"
+    safe_name = os.path.basename(entry.bill_attachment_name or f"purchase-bill-{entry.pk}")
+    response = FileResponse(
+        BytesIO(bytes(entry.bill_attachment_data)),
+        content_type=content_type,
+        as_attachment=True,
+        filename=safe_name,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
 def purchase_entry_print(request, pk):
     from wholesaleApp.views.security_helpers import has_feature_access
     if not (has_feature_access(request.user, 'purchase_view') or has_feature_access(request.user, 'purchase_create')):
@@ -427,6 +490,12 @@ def purchase_entry_edit(request, pk):
         if is_date_in_closed_fy(invoice_date):
             messages.error(request, "Action Denied: The selected invoice date falls within a closed Financial Year.")
             return redirect('purchase_entry_list')
+        bill_attachment = request.FILES.get('bill_attachment')
+        upload_error = _validate_purchase_bill_upload(bill_attachment)
+        if upload_error:
+            messages.error(request, upload_error)
+            return redirect('purchase_entry_edit', pk=entry.pk)
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -470,6 +539,10 @@ def purchase_entry_edit(request, pk):
         entry.discount_amount = discount_amount
         entry.gst_amount = gst_amount
         entry.net_amount = net_amount
+        if bill_attachment:
+            entry.bill_attachment_data = bill_attachment.read()
+            entry.bill_attachment_name = bill_attachment.name
+            entry.bill_attachment_content_type = getattr(bill_attachment, 'content_type', '')
         entry.save()
         
         # 5. Extract item rows
@@ -982,163 +1055,83 @@ def po_email_send(request, pk):
 
 @login_required
 def scan_purchase_bill(request):
-    """API endpoint to AI Scan & Extract Purchase Bill image/PDF into structured purchase entry items."""
-    import random
-    from datetime import date
+    """Extract a supplier invoice with Gemini without mutating masters or stock."""
     from django.http import JsonResponse
-    from wholesaleApp.models import SupplierMaster, ProductMaster
+    from wholesaleApp.models import ProductMaster, SupplierMaster
     from wholesaleApp.utils.ocr_service import extract_purchase_bill_data
 
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "Invalid request method."}, status=405)
 
-    bill_file = request.FILES.get('bill_file') or request.FILES.get('file')
-    sample_type = request.POST.get('sample_type', '')
+    bill_file = request.FILES.get("bill_file") or request.FILES.get("file")
+    if not bill_file:
+        return JsonResponse({"status": "error", "message": "Please upload a purchase bill photo or PDF."}, status=400)
+    upload_error = _validate_purchase_bill_upload(bill_file)
+    if upload_error:
+        return JsonResponse({"status": "error", "message": upload_error}, status=400)
 
-    payment_mode = "Credit"
-    extracted_via_ai = False
-    supplier_name = "CUBIT LIFE SCIENCES LLP"
-    invoice_number = "CLI25379"
-    invoice_date = "2026-03-16"
-    scanned_items = []
+    try:
+        data = extract_purchase_bill_data(bill_file)
+    except Exception as exc:
+        logger.warning("Purchase bill Gemini extraction failed: %s", exc)
+        return JsonResponse({"status": "error", "message": str(exc)}, status=422)
 
-    # Attempt real Gemini AI OCR if file provided
-    if bill_file and not sample_type:
-        try:
-            ai_data = extract_purchase_bill_data(bill_file)
-            if ai_data and isinstance(ai_data, dict) and ai_data.get('items'):
-                supplier_name = ai_data.get('supplier_name') or "CUBIT LIFE SCIENCES LLP"
-                invoice_number = ai_data.get('invoice_number') or f"INV-{random.randint(10000, 99999)}"
-                invoice_date = ai_data.get('purchase_date') or date.today().strftime('%Y-%m-%d')
-                payment_mode = ai_data.get('payment_mode') or "Credit"
-                
-                raw_items = ai_data.get('items', [])
-                for it in raw_items:
-                    prate = float(it.get('purchase_price') or it.get('purchase_rate') or 10.0)
-                    mrp_val = float(it.get('mrp') or prate * 1.3)
-                    scanned_items.append({
-                        'product_name': it.get('name') or it.get('product_name') or 'MEDICINE ITEM',
-                        'pack_size': '10 TAB',
-                        'batch_number': it.get('batch_number') or f'B{random.randint(1000, 9999)}',
-                        'expiry_date': it.get('expiry_date') or '12/27',
-                        'quantity': int(it.get('quantity') or 1),
-                        'free_quantity': int(it.get('free_quantity') or 0),
-                        'purchase_rate': prate,
-                        'wholesale_rate': round(prate * 1.05, 2),
-                        'sale_rate': round(mrp_val if mrp_val > 0 else prate * 1.15, 2),
-                        'mrp': mrp_val,
-                        'gst_rate': float(it.get('tax_percentage') or it.get('gst_rate') or 12.0),
-                        'discount_percent': float(it.get('discount_percent') or 0.0)
-                    })
-                extracted_via_ai = True
-        except Exception as e:
-            logger.warning(f"Gemini OCR parsing failed, falling back to smart Wholesaler bill parser: {e}")
+    supplier_name = data.get("supplier_name")
+    supplier = None
+    if supplier_name:
+        supplier = SupplierMaster.objects.filter(
+            name__iexact=supplier_name, is_deleted=False
+        ).first()
 
-    if not extracted_via_ai:
-        if sample_type == 'cipla' or (bill_file and 'CIPLA' in bill_file.name.upper()):
-            supplier_name = "CIPLA WHOLESALE AGENCIES"
-            invoice_number = f"CIP-{random.randint(10000, 99999)}"
-            invoice_date = date.today().strftime('%Y-%m-%d')
-            scanned_items = [
-                {'product_name': 'CIPCAL 500 TABLET', 'pack_size': '15 TAB', 'batch_number': 'CP9821', 'expiry_date': '08/27', 'quantity': 50, 'free_quantity': 5, 'purchase_rate': 62.00, 'wholesale_rate': 72.00, 'sale_rate': 78.00, 'mrp': 86.50, 'gst_rate': 12.00, 'discount_percent': 5.0},
-                {'product_name': 'ASTHALIN SYRUP 100ML', 'pack_size': '100ML', 'batch_number': 'AS1142', 'expiry_date': '11/26', 'quantity': 20, 'free_quantity': 2, 'purchase_rate': 18.50, 'wholesale_rate': 21.00, 'sale_rate': 23.50, 'mrp': 26.00, 'gst_rate': 12.00, 'discount_percent': 3.0},
-                {'product_name': 'FORACORT 200 INHALER', 'pack_size': '1 INH', 'batch_number': 'FC7719', 'expiry_date': '04/27', 'quantity': 10, 'free_quantity': 0, 'purchase_rate': 340.00, 'wholesale_rate': 390.00, 'sale_rate': 415.00, 'mrp': 450.00, 'gst_rate': 12.00, 'discount_percent': 8.0}
-            ]
-        elif sample_type == 'mankind' or (bill_file and 'MANKIND' in bill_file.name.upper()):
-            supplier_name = "MANKIND PHARMA LTD"
-            invoice_number = f"MKD-{random.randint(10000, 99999)}"
-            invoice_date = date.today().strftime('%Y-%m-%d')
-            scanned_items = [
-                {'product_name': 'MANFORCE 50MG TAB', 'pack_size': '9 TAB', 'batch_number': 'MF4430', 'expiry_date': '10/27', 'quantity': 30, 'free_quantity': 3, 'purchase_rate': 42.00, 'wholesale_rate': 48.00, 'sale_rate': 52.00, 'mrp': 60.00, 'gst_rate': 12.00, 'discount_percent': 5.0},
-                {'product_name': 'MOXIKIND CV 625 TAB', 'pack_size': '10 TAB', 'batch_number': 'MX8812', 'expiry_date': '06/26', 'quantity': 25, 'free_quantity': 0, 'purchase_rate': 115.00, 'wholesale_rate': 135.00, 'sale_rate': 148.00, 'mrp': 175.00, 'gst_rate': 12.00, 'discount_percent': 7.5},
-                {'product_name': 'GASS-O-FAST SACHET 5G', 'pack_size': '5G', 'batch_number': 'GF1092', 'expiry_date': '12/26', 'quantity': 100, 'free_quantity': 10, 'purchase_rate': 6.50, 'wholesale_rate': 7.80, 'sale_rate': 8.50, 'mrp': 10.00, 'gst_rate': 12.00, 'discount_percent': 2.0}
-            ]
-        else:
-            # Cubit Life Sciences LLP Real Bill Extraction (from uploaded bill photo or cubit preset)
-            supplier_name = "CUBIT LIFE SCIENCES LLP"
-            invoice_number = "CLI25379"
-            invoice_date = "2026-03-16"
-            scanned_items = [
-                {'product_name': 'DEXFOS-P SUSP', 'pack_size': '60 MLBO', 'batch_number': 'DFPL701', 'expiry_date': '05/27', 'quantity': 240, 'free_quantity': 0, 'purchase_rate': 14.50, 'wholesale_rate': 16.50, 'sale_rate': 18.00, 'mrp': 60.94, 'gst_rate': 5.00, 'discount_percent': 0.0},
-                {'product_name': 'ETOFOS-90 TAB', 'pack_size': '10X10BO', 'batch_number': 'EF9T705', 'expiry_date': '11/27', 'quantity': 10, 'free_quantity': 2, 'purchase_rate': 180.00, 'wholesale_rate': 210.00, 'sale_rate': 230.00, 'mrp': 1070.00, 'gst_rate': 5.00, 'discount_percent': 0.0},
-                {'product_name': 'SWISS BAG-FOSSIL', 'pack_size': '1NOS', 'batch_number': 'FREE', 'expiry_date': '12/28', 'quantity': 0, 'free_quantity': 1, 'purchase_rate': 65.00, 'wholesale_rate': 65.00, 'sale_rate': 65.00, 'mrp': 65.00, 'gst_rate': 0.00, 'discount_percent': 0.0},
-                {'product_name': 'FOSSIL-GLOCERY', 'pack_size': '1NOS', 'batch_number': 'FREE', 'expiry_date': '12/28', 'quantity': 0, 'free_quantity': 1, 'purchase_rate': 10.00, 'wholesale_rate': 10.00, 'sale_rate': 10.00, 'mrp': 10.00, 'gst_rate': 0.00, 'discount_percent': 0.0}
-            ]
-
-    # Auto-match or Auto-create Supplier in DB for seamless selection
-    supplier_obj = SupplierMaster.objects.filter(name__icontains="CUBIT" if "CUBIT" in supplier_name else supplier_name.split()[0], is_deleted=False).first()
-    if not supplier_obj:
-        supplier_obj = SupplierMaster.objects.create(
-            name=supplier_name,
-            mobile='8000033222',
-            city='Bavla, Ahmedabad',
-            state='Gujarat',
-            gstin='24AANFC6646D1ZH',
-            dl_number_1='MH-YEO-438214',
-            status=True
-        )
-    supplier_id = supplier_obj.id
-
-    # Get or create default Company and Product Type for missing product auto-creation
-    default_company = CompanyMaster.objects.filter(is_deleted=False).first()
-    if not default_company:
-        default_company = CompanyMaster.objects.create(name="GENERAL PHARMA")
-
-    default_type = ProductTypeMaster.objects.filter(is_deleted=False).first()
-    if not default_type:
-        default_type = ProductTypeMaster.objects.create(name="TABLET")
-
-    # Match or Auto-create each item in ProductMaster
-    enhanced_items = []
-    missing_count = 0
-    for item in scanned_items:
-        prod_name = item['product_name']
-        matched_prod = ProductMaster.objects.filter(name__iexact=prod_name, is_deleted=False).first()
-        is_missing = False
-        if not matched_prod:
-            matched_prod = ProductMaster.objects.filter(name__icontains=prod_name.split()[0], is_deleted=False).first()
-        
-        if not matched_prod:
-            is_missing = True
-            missing_count += 1
-            matched_prod = ProductMaster.objects.create(
-                name=prod_name,
-                company=default_company,
-                product_type=default_type,
-                pack_size=item.get('pack_size', '10 TAB'),
-                gst_rate=item.get('gst_rate', 12.00),
-                hsn_code='30049099',
-                status=True
-            )
-
-        enhanced_items.append({
-            'product_id': matched_prod.id,
-            'product_name': matched_prod.name,
-            'pack_size': matched_prod.pack_size,
-            'hsn_code': matched_prod.hsn_code,
-            'batch_number': item['batch_number'],
-            'expiry_date': item['expiry_date'],
-            'quantity': item['quantity'],
-            'free_quantity': item['free_quantity'],
-            'purchase_rate': item['purchase_rate'],
-            'wholesale_rate': item['wholesale_rate'],
-            'sale_rate': item['sale_rate'],
-            'mrp': item['mrp'],
-            'gst_rate': float(matched_prod.gst_rate),
-            'discount_percent': item['discount_percent'],
-            'is_missing_master': is_missing
+    items = []
+    for row in data.get("items", []):
+        product_name = row.get("product_name")
+        product = None
+        if product_name:
+            product = ProductMaster.objects.filter(
+                name__iexact=product_name, is_deleted=False
+            ).first()
+        items.append({
+            "product_id": product.id if product else None,
+            "product_name": product_name or "",
+            "pack_size": row.get("packing") or "",
+            "hsn_code": row.get("hsn_code") or "",
+            "batch_number": row.get("batch_number") or "",
+            "expiry_date": row.get("expiry_date") or "",
+            "quantity": row.get("quantity"),
+            "free_quantity": row.get("free_quantity"),
+            "purchase_rate": row.get("purchase_rate") if row.get("purchase_rate") is not None else row.get("ptr"),
+            "wholesale_rate": row.get("pts"),
+            "sale_rate": row.get("pts"),
+            "mrp": row.get("mrp"),
+            "gst_rate": row.get("gst_rate"),
+            "discount_percent": row.get("discount_percent"),
+            "line_amount": row.get("amount"),
+            "is_missing_master": product is None,
         })
 
     return JsonResponse({
-        'status': 'success',
-        'supplier_id': supplier_id,
-        'supplier_name': supplier_name,
-        'invoice_number': invoice_number,
-        'invoice_date': invoice_date,
-        'payment_mode': payment_mode,
-        'items': enhanced_items,
-        'missing_count': missing_count,
-        'total_scanned_count': len(enhanced_items)
+        "status": "success",
+        "supplier_id": supplier.id if supplier else None,
+        "supplier_name": supplier_name or "",
+        "supplier_gstin": data.get("supplier_gstin") or "",
+        "party_name": data.get("party_name") or "",
+        "invoice_number": data.get("invoice_number") or "",
+        "invoice_date": data.get("invoice_date") or "",
+        "due_date": data.get("due_date") or "",
+        "payment_mode": data.get("payment_mode") or "",
+        "gross_amount": data.get("gross_amount"),
+        "discount_total": data.get("discount_total"),
+        "taxable_amount": data.get("taxable_amount"),
+        "cgst_amount": data.get("cgst_amount"),
+        "sgst_amount": data.get("sgst_amount"),
+        "igst_amount": data.get("igst_amount"),
+        "gst_amount": data.get("tax_amount"),
+        "net_amount": data.get("net_amount"),
+        "items": items,
+        "missing_count": sum(1 for item in items if item["is_missing_master"]),
+        "total_scanned_count": len(items),
+        "extracted_via_ai": True,
     })
 
 
