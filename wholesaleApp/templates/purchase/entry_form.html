@@ -1557,7 +1557,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
 
         const rawGrandTotal = effectiveTaxable + adjustedGstTotal;
-        const roundedGrandTotal = Math.round(rawGrandTotal * 100) / 100;
+        // Automatically round the payable purchase total to the nearest rupee.
+        const roundedGrandTotal = Math.round(rawGrandTotal);
         const roundOff = roundedGrandTotal - rawGrandTotal;
         const totalDiscCombined = itemDiscountTotal + billDiscAmt;
 
