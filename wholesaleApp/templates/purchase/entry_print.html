@@ -51,6 +51,16 @@
             </div>
         </div>
 
+        {% if entry.bill_attachment %}
+        <div class="mb-4 p-3 border rounded-3">
+            <div class="fw-semibold mb-2"><i class="bi bi-paperclip me-1"></i>Original Supplier Bill</div>
+            <a href="{{ entry.bill_attachment.url }}" target="_blank" rel="noopener">View uploaded supplier bill</a>
+            {% if entry.bill_attachment.name|lower|slice:"-4:" != ".pdf" %}
+            <div class="mt-2"><img src="{{ entry.bill_attachment.url }}" alt="Original supplier bill" style="max-width:100%;max-height:520px;object-fit:contain;"></div>
+            {% endif %}
+        </div>
+        {% endif %}
+
         <!-- Supplier & Entry Details -->
         <div class="row g-3 mb-4 p-3 bg-light rounded-3">
             <div class="col-md-6 border-end">
