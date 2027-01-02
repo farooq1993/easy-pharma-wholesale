@@ -37,6 +37,14 @@ class Tenant(models.Model):
     )
     dl_number = models.CharField(max_length=50, blank=True, null=True, verbose_name="Drug License Number")
     dl_expiry_date = models.DateField(blank=True, null=True, verbose_name="Drug License Expiry Date")
+
+    # Bank / UPI details printed on sales invoices.
+    bank_account_name = models.CharField(max_length=150, blank=True, default="")
+    bank_name = models.CharField(max_length=150, blank=True, default="")
+    bank_account_number = models.CharField(max_length=40, blank=True, default="")
+    bank_ifsc = models.CharField(max_length=11, blank=True, default="")
+    bank_branch = models.CharField(max_length=150, blank=True, default="")
+    upi_id = models.CharField(max_length=100, blank=True, default="", verbose_name="UPI ID")
     
     is_active = models.BooleanField(default=True)
     tally_export_enabled = models.BooleanField(default=False, verbose_name="Tally Export Integration Enabled")
