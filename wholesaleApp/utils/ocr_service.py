@@ -90,7 +90,7 @@ Schema:
     last_error = "Gemini did not return a response."
     # Flash-Lite is the low-latency first choice for invoice extraction.
     # Use the larger Flash model only when the requested model is unavailable.
-    model_names = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+    model_names = ["gemini-3.5-flash-lite"]
     started_at = time.perf_counter()
 
     with requests.Session() as session:
