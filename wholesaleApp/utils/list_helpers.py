@@ -5,6 +5,7 @@ import hashlib
 import json
 import time
 import logging
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -16,22 +17,64 @@ def _resolve_tenant_id(tenant_id):
     return tenant.id if tenant else None
 
 
+# Redis is an optimization, never a dependency for list pages.
+# When the backend closes connections, pause cache calls briefly instead of
+# logging and retrying once for every version key on every request.
+_CACHE_FAILURE_COOLDOWN_SECONDS = 30
+_cache_disabled_until = 0.0
+_cache_lock = threading.Lock()
+_cache_warning_logged = False
+
+
+def _cache_temporarily_disabled():
+    return time.monotonic() < _cache_disabled_until
+
+
+def _disable_cache_temporarily(exc):
+    global _cache_disabled_until, _cache_warning_logged
+    now = time.monotonic()
+    with _cache_lock:
+        _cache_disabled_until = now + _CACHE_FAILURE_COOLDOWN_SECONDS
+        if not _cache_warning_logged:
+            logger.warning(
+                "Cache backend is unavailable; bypassing cache operations for %s seconds "
+                "and continuing with database queries: %s",
+                _CACHE_FAILURE_COOLDOWN_SECONDS,
+                exc,
+            )
+            _cache_warning_logged = True
+
+
+def _mark_cache_healthy():
+    global _cache_disabled_until, _cache_warning_logged
+    with _cache_lock:
+        _cache_disabled_until = 0.0
+        _cache_warning_logged = False
+
+
 def _safe_cache_get(key, default=None):
-    """Return a cache value, treating an unavailable Redis server as a cache miss."""
+    """Return a cache value, treating an unavailable backend as a cache miss."""
+    if _cache_temporarily_disabled():
+        return default
     try:
-        return cache.get(key, default)
+        value = cache.get(key, default)
+        _mark_cache_healthy()
+        return value
     except Exception as exc:
-        logger.warning("Cache GET failed for %s; continuing without cache: %s", key, exc)
+        _disable_cache_temporarily(exc)
         return default
 
 
 def _safe_cache_set(key, value, timeout=86400):
     """Cache writes must never break a database-backed user operation."""
+    if _cache_temporarily_disabled():
+        return False
     try:
         cache.set(key, value, timeout=timeout)
+        _mark_cache_healthy()
         return True
     except Exception as exc:
-        logger.warning("Cache SET failed for %s; continuing without cache: %s", key, exc)
+        _disable_cache_temporarily(exc)
         return False
 
 
