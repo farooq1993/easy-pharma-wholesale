@@ -25,7 +25,7 @@
     .po-product-picker { position:relative; min-width:260px; }
     .po-product-search { padding-left:38px; background:#fff; }
     .po-product-search-icon { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:#718096; pointer-events:none; z-index:2; }
-    .po-product-options { display:none; position:absolute; top:calc(100% + 5px); left:0; right:0; max-height:270px; overflow:auto; z-index:1050; background:#fff; border:1px solid #dbe3ee; border-radius:11px; box-shadow:0 14px 32px rgba(15,23,42,.16); padding:5px; }
+    .po-product-options { display:none; position:fixed; max-height:270px; overflow:auto; z-index:3000; background:#fff; border:1px solid #dbe3ee; border-radius:11px; box-shadow:0 14px 32px rgba(15,23,42,.18); padding:5px; }
     .po-product-options.is-open { display:block; }
     .po-product-option { width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; border:0; border-radius:7px; background:#fff; padding:9px 10px; text-align:left; color:#1e293b; font-size:.86rem; }
     .po-product-option:hover,.po-product-option.is-active { background:#eef4ff; color:#174ea6; }
@@ -130,7 +130,8 @@
         optionList.setAttribute('role', 'listbox');
         const selectedHint = document.createElement('div');
         selectedHint.className = 'po-product-selected';
-        picker.append(searchWrap, hiddenProduct, optionList, selectedHint);
+        picker.append(searchWrap, hiddenProduct, selectedHint);
+        document.body.appendChild(optionList);
         searchWrap.append(searchIcon, search);
 
         const initialProduct = products.find(product => String(product.id) === String(data.product || ''));
@@ -147,6 +148,29 @@
             search.setAttribute('aria-expanded', 'false');
             search.removeAttribute('aria-activedescendant');
         }
+        function positionOptions() {
+            if (!optionList.classList.contains('is-open')) return;
+            const rect = search.getBoundingClientRect();
+            const popupWidth = Math.min(Math.max(rect.width, 280), window.innerWidth - 16);
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupWidth - 8));
+            const belowSpace = window.innerHeight - rect.bottom - 8;
+            const desiredHeight = Math.min(270, optionList.scrollHeight || 220);
+            const openAbove = belowSpace < Math.min(170, desiredHeight) && rect.top > desiredHeight + 12;
+            const top = openAbove
+                ? Math.max(8, rect.top - desiredHeight - 5)
+                : rect.bottom + 5;
+            const maxHeight = openAbove
+                ? Math.max(100, rect.top - top - 5)
+                : Math.max(100, Math.min(270, belowSpace));
+            optionList.style.left = left + 'px';
+            optionList.style.top = top + 'px';
+            optionList.style.width = popupWidth + 'px';
+            optionList.style.maxHeight = maxHeight + 'px';
+        }
+        const repositionOptions = () => positionOptions();
+        window.addEventListener('scroll', repositionOptions, true);
+        window.addEventListener('resize', repositionOptions);
+
         function renderOptions() {
             const term = search.value.trim().toLowerCase();
             filteredProducts = products.filter(product => {
@@ -180,7 +204,9 @@
             }
             optionList.classList.add('is-open');
             search.setAttribute('aria-expanded', 'true');
+            positionOptions();
             updateActiveOption();
+            requestAnimationFrame(positionOptions);
         }
         function updateActiveOption() {
             const options = optionList.querySelectorAll('.po-product-option');
@@ -272,7 +298,11 @@
         remove.addEventListener('click', () => {
             const previous = row.previousElementSibling;
             const next = row.nextElementSibling;
-            row.remove(); recalculate();
+            row.remove();
+            optionList.remove();
+            window.removeEventListener('scroll', repositionOptions, true);
+            window.removeEventListener('resize', repositionOptions);
+            recalculate();
             focusField(previous?.querySelector('.po-rate') || next?.querySelector('.po-product-search') || document.getElementById('addRowBtn'));
         });
 
