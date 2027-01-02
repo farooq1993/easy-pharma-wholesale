@@ -8,6 +8,7 @@ from wholesaleApp.views.purchase_views import (
     purchase_entry_edit,
     purchase_entry_delete,
     purchase_entry_print,
+    purchase_bill_attachment,
     get_product_details,
     supplier_payment_list,
     supplier_payment_create,
@@ -33,6 +34,7 @@ urlpatterns = [
     path('purchase/entry/<int:pk>/edit/', purchase_entry_edit, name='purchase_entry_edit'),
     path('purchase/entry/<int:pk>/delete/', purchase_entry_delete, name='purchase_entry_delete'),
     path('purchase/entry/<int:pk>/print/', purchase_entry_print, name='purchase_entry_print'),
+    path('purchase/entry/<int:pk>/bill/', purchase_bill_attachment, name='purchase_bill_attachment'),
 
     # Batch Stock Management & Rate/Expiry Correction
     path('purchase/batch-update/', batch_update_list, name='batch_update_list'),
