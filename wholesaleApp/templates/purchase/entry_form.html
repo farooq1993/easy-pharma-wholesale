@@ -1612,30 +1612,37 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateOrderSummary();
     }
 
-    function isExpiredExpiry(expiryText) {
-        const clean = String(expiryText || '').replace(/\\D/g, '');
-        if (clean.length !== 4 && clean.length !== 6) return false;
-        const month = Number(clean.slice(0, 2));
-        const year = clean.length === 6
-            ? Number(clean.slice(2, 6))
-            : 2000 + Number(clean.slice(2, 4));
-        if (month < 1 || month > 12 || year < 2000 || year > 2099) return false;
+    function parseExpiryMonthYear(expiryText) {
+        const value = String(expiryText || '').trim();
+        if (!value) return null;
+        let month, year;
+        const iso = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (iso) {
+            year = Number(iso[1]);
+            month = Number(iso[2]);
+        } else {
+            const digits = value.replace(/\D/g, '');
+            if (digits.length !== 4 && digits.length !== 6) return null;
+            month = Number(digits.slice(0, 2));
+            year = digits.length === 4 ? 2000 + Number(digits.slice(2, 4)) : Number(digits.slice(2, 6));
+        }
+        if (!Number.isInteger(month) || month < 1 || month > 12 ||
+            !Number.isInteger(year) || year < 2000 || year > 2099) return null;
+        return { month, year };
+    }
 
+    function isExpiredExpiry(expiryText) {
+        const parsed = parseExpiryMonthYear(expiryText);
+        if (!parsed) return false;
         const now = new Date();
-        // Pharmacy expiry is valid through the last day of the printed month.
-        return year < now.getFullYear() ||
-            (year === now.getFullYear() && month < (now.getMonth() + 1));
+        return parsed.year < now.getFullYear() ||
+            (parsed.year === now.getFullYear() && parsed.month < now.getMonth() + 1);
     }
 
     function formatExpiryMask(input) {
-        // Normalize separators first, then insert exactly one slash after MM.
-        const digits = (input.value || '').replace(/[^0-9]/g, '').slice(0, 6);
-        input.value = digits.length > 2
-            ? digits.slice(0, 2) + '/' + digits.slice(2)
-            : digits;
-
-        const clean = digits;
-        if (clean.length === 4 || clean.length === 6) {
+        const digits = String(input.value || '').replace(/\D/g, '').slice(0, 6);
+        input.value = digits.length > 2 ? digits.slice(0, 2) + '/' + digits.slice(2) : digits;
+        if (digits.length === 4 || digits.length === 6) {
             const expiryValue = input.value;
             if (isExpiredExpiry(expiryValue)) {
                 input.classList.add('is-invalid', 'border-danger');
@@ -1654,41 +1661,11 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     }
 
     function resolveExpiryDate(expiryText) {
-        if (!expiryText) return null;
-
-        const value = String(expiryText).trim();
-
-        // OCR/backend may already normalize expiry to ISO YYYY-MM-DD.
-        // Preserve valid ISO dates instead of treating them as MM/YYYY.
-        const isoMatch = value.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);
-        if (isoMatch) {
-            const year = Number(isoMatch[1]);
-            const month = Number(isoMatch[2]);
-            const day = Number(isoMatch[3]);
-            const parsed = new Date(year, month - 1, day);
-            if (
-                year >= 2000 && year <= 2099 &&
-                month >= 1 && month <= 12 &&
-                parsed.getFullYear() === year &&
-                parsed.getMonth() === month - 1 &&
-                parsed.getDate() === day
-            ) {
-                return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-            }
-            return null;
-        }
-
-        // Accept pharmacy invoice expiry formats MM/YY and MM/YYYY.
-        const clean = value.replace(/\\D/g, '');
-        if (clean.length !== 4 && clean.length !== 6) return null;
-        const month = parseInt(clean.slice(0, 2), 10);
-        if (!Number.isInteger(month) || month < 1 || month > 12) return null;
-        const year = clean.length === 6
-            ? parseInt(clean.slice(2, 6), 10)
-            : 2000 + parseInt(clean.slice(2, 4), 10);
-        if (year < 2000 || year > 2099) return null;
-        const lastDay = new Date(year, month, 0).getDate();
-        return year + '-' + String(month).padStart(2, '0') + '-' + String(lastDay).padStart(2, '0');
+        const parsed = parseExpiryMonthYear(expiryText);
+        if (!parsed) return null;
+        const lastDay = new Date(parsed.year, parsed.month, 0).getDate();
+        return parsed.year + '-' + String(parsed.month).padStart(2, '0') + '-' +
+            String(lastDay).padStart(2, '0');
     }
 
     // Auto convert typed text to uppercase across all text inputs
@@ -2751,9 +2728,11 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             const gst = parseFloat(item.gst_rate) || 0;
             const discountPct = parseFloat(item.discount_percent) || 0;
             const pricingCost = prate * (1 - discountPct / 100);
-            // Apply the configured EasyPharma default policy consistently.
-            // Do not reuse PTR/PTS or stale master rates as final suggested rates.
-            const suggestedRetailRate = Number((pricingCost * 1.20).toFixed(2));
+            // Use invoice PTR for retailer pricing when present; otherwise
+            // suggest PTR from MRP with a configurable 20% retailer margin.
+            const suggestedRetailRate = Number((Number(item.ptr) > 0
+                ? Number(item.ptr)
+                : (mrp > 0 ? mrp * 0.80 : pricingCost * 1.20)).toFixed(2));
             const suggestedWholesaleRate = Number((pricingCost * 1.10).toFixed(2));
             const lineTotal = (qty * prate) * (1 - discountPct / 100) * (1 + gst / 100);
 
@@ -2924,7 +2903,12 @@ function getScannedRowAmounts(item, idx) {
             };
             const missing = [];
             if (!fields.batch?.value.trim()) missing.push("batch number");
-            if (!fields.expiry?.value.trim() || fields.expiry.value.trim().toUpperCase() === "MM/YY") missing.push("expiry date");
+            const expiryValue = fields.expiry?.value.trim() || "";
+            if (!expiryValue || !parseExpiryMonthYear(expiryValue)) {
+                missing.push("valid expiry date (MM/YY)");
+            } else if (isExpiredExpiry(expiryValue)) {
+                missing.push("expired batch — enter a current/future expiry");
+            }
             if (!fields.qty?.value || Number(fields.qty.value) <= 0) missing.push("quantity");
             if (!fields.prate?.value || Number(fields.prate.value) <= 0) missing.push("purchase rate");
             if (!fields.mrp?.value || Number(fields.mrp.value) <= 0) missing.push("MRP");
