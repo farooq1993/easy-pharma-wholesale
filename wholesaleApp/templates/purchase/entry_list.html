@@ -134,7 +134,7 @@
                 <tr>
                     <td class="ps-3">
                         <strong class="text-primary font-monospace">{{ entry.invoice_number }}</strong>
-                        {% if entry.bill_attachment %}<div class="small mt-1"><a href="{{ entry.bill_attachment.url }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> Bill attached</a></div>{% endif %}
+                        {% if entry.bill_attachment_data %}<div class="small mt-1"><a href="{% url 'purchase_bill_attachment' entry.pk %}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> Bill attached</a></div>{% endif %}
                     </td>
                     <td>
                         <div class="fw-bold text-dark">{{ entry.supplier.name }}</div>
