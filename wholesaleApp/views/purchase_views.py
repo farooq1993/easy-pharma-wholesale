@@ -62,90 +62,226 @@ def get_product_details(request, pk):
 @login_required
 def po_list(request):
     from wholesaleApp.views.security_helpers import has_feature_access
+    from django.core.paginator import Paginator
+    from django.db.models import Q, Count, Sum
+    import urllib.parse
+
     if not has_feature_access(request.user, 'po_view'):
-        from django.contrib import messages
         messages.error(request, "Access Denied: You do not have permission to view Purchase Orders.")
         return redirect('home')
-    import urllib.parse
-    orders = PurchaseOrder.objects.all().select_related('supplier', 'tenant').prefetch_related('items__product')
-    
-    for order in orders:
-        items_list = []
-        for item in order.items.all():
-            items_list.append(f"- {item.product.name}: {item.quantity} packs")
-        items_text = "\n".join(items_list)
-        
+
+    search = (request.GET.get('q') or '').strip()
+    status_filter = (request.GET.get('status') or '').strip()
+    supplier_filter = (request.GET.get('supplier') or '').strip()
+
+    base_orders = PurchaseOrder.objects.all().select_related(
+        'supplier', 'tenant', 'created_by'
+    ).prefetch_related('items__product')
+
+    summary = base_orders.aggregate(
+        total=Count('id'),
+        draft=Count('id', filter=Q(status='Draft')),
+        sent=Count('id', filter=Q(status='Sent')),
+        completed=Count('id', filter=Q(status='Completed')),
+        cancelled=Count('id', filter=Q(status='Cancelled')),
+        value=Sum('net_amount', filter=~Q(status='Cancelled')),
+    )
+
+    orders = base_orders
+    if search:
+        orders = orders.filter(
+            Q(po_number__icontains=search) |
+            Q(supplier__name__icontains=search) |
+            Q(items__product__name__icontains=search)
+        ).distinct()
+    if status_filter in {'Draft', 'Sent', 'Completed', 'Cancelled'}:
+        orders = orders.filter(status=status_filter)
+    if supplier_filter.isdigit():
+        orders = orders.filter(supplier_id=int(supplier_filter))
+
+    orders = orders.order_by('-po_date', '-id')
+    paginator = Paginator(orders, 25)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    for order in page_obj.object_list:
+        items_list = [
+            f"- {item.product.name}: {item.quantity} packs"
+            for item in order.items.all()
+        ]
         tenant_name = order.tenant.company_name if order.tenant else "easyPharma"
-        text = f"Hello {order.supplier.name},\n\nPlease find Purchase Order *{order.po_number}* from *{tenant_name}*.\n\n*Items Ordered*:\n{items_text}\n\n*Total Expected Value*: Rs. {order.net_amount}\n\nPlease confirm the order."
-        order.whatsapp_url = f"https://wa.me/{order.supplier.mobile}?text={urllib.parse.quote(text)}"
-        
-    context = {
-        'orders': orders,
-        'page_title': 'Purchase Orders'
-    }
-    return render(request, 'purchase/po_list.html', context)
+        message_text = (
+            f"Hello {order.supplier.name},\\n\\n"
+            f"Please find Purchase Order *{order.po_number}* from *{tenant_name}*.\\n\\n"
+            f"*Items Ordered*:\\n" + "\\n".join(items_list) +
+            f"\\n\\n*Total Expected Value*: Rs. {order.net_amount}\\n\\n"
+            "Please confirm the order."
+        )
+        mobile = ''.join(ch for ch in (order.supplier.mobile or '') if ch.isdigit())
+        order.whatsapp_url = (
+            f"https://wa.me/{mobile}?text={urllib.parse.quote(message_text)}"
+            if mobile else ""
+        )
+        order.item_count = len(items_list)
+
+    suppliers = SupplierMaster.objects.filter(
+        status=True, is_deleted=False
+    ).only('id', 'name').order_by('name')
+
+    return render(request, 'purchase/po_list.html', {
+        'orders': page_obj.object_list,
+        'page_obj': page_obj,
+        'paginator': paginator,
+        'suppliers': suppliers,
+        'summary': summary,
+        'q': search,
+        'status_filter': status_filter,
+        'supplier_filter': supplier_filter,
+        'page_title': 'Purchase Orders',
+    })
+
 
 @login_required
 @transaction.atomic
 def po_create(request):
     from wholesaleApp.views.security_helpers import has_feature_access
+    from django.utils import timezone
+    from django.core.exceptions import ValidationError
+    from django.db import IntegrityError
+    from decimal import InvalidOperation
+    import uuid
+
     if not has_feature_access(request.user, 'po_create'):
         messages.error(request, "Access Denied: You do not have permission to create Purchase Orders.")
         return redirect('po_list')
-    suppliers = SupplierMaster.objects.filter(status=True, is_deleted=False)
-    products = ProductMaster.objects.filter(status=True, is_deleted=False)
-    
+
+    suppliers = SupplierMaster.objects.filter(
+        status=True, is_deleted=False
+    ).order_by('name')
+    products = ProductMaster.objects.filter(
+        status=True, is_deleted=False
+    ).order_by('name')
+
+    today = timezone.localdate()
+    auto_po_number = f"PO-{today:%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
+    errors = []
+    initial_rows = []
+    form_values = {
+        'po_number': auto_po_number,
+        'po_date': today.isoformat(),
+        'supplier': '',
+    }
+
     if request.method == 'POST':
-        supplier_id = request.POST.get('supplier')
-        po_date = request.POST.get('po_date')
-        po_number = request.POST.get('po_number')
-        
-        # Create Purchase Order
-        po = PurchaseOrder.objects.create(
-            po_number=po_number,
-            supplier_id=supplier_id,
-            po_date=po_date,
-            status='Sent',
-            created_by=request.user if request.user.is_authenticated else None
-        )
-        
+        supplier_id = (request.POST.get('supplier') or '').strip()
+        po_date = (request.POST.get('po_date') or '').strip()
+        po_number = (request.POST.get('po_number') or '').strip() or auto_po_number
         product_ids = request.POST.getlist('product[]')
         quantities = request.POST.getlist('quantity[]')
         expected_rates = request.POST.getlist('expected_rate[]')
-        
-        net_amount = Decimal('0.00')
-        for i in range(len(product_ids)):
-            prod_id = product_ids[i]
-            qty = int(quantities[i])
-            rate = Decimal(expected_rates[i])
-            total = qty * rate
-            net_amount += total
-            
-            PurchaseOrderItem.objects.create(
-                purchase_order=po,
-                product_id=prod_id,
-                quantity=qty,
-                expected_rate=rate,
-                total_amount=total
-            )
-            
-        po.net_amount = net_amount
-        po.save()
-        
-        messages.success(request, f"Purchase Order {po_number} created and saved successfully!")
-        return redirect('po_list')
-        
-    # Generate auto PO number (PO-YYYYMMDD-ID)
-    import datetime
-    today = datetime.date.today().strftime('%Y%m%d')
-    next_id = (PurchaseOrder.objects.count() + 1)
-    auto_po_number = f"PO-{today}-{next_id:04d}"
-    
+        form_values = {'po_number': po_number, 'po_date': po_date, 'supplier': supplier_id}
+
+        if not supplier_id.isdigit():
+            errors.append("Select a valid supplier.")
+        else:
+            supplier = suppliers.filter(pk=int(supplier_id)).first()
+            if not supplier:
+                errors.append("Selected supplier is inactive or unavailable.")
+
+        from django.utils.dateparse import parse_date
+        parsed_po_date = parse_date(po_date) if po_date else None
+        if not parsed_po_date:
+            errors.append("Enter a valid purchase order date.")
+
+        if not po_number:
+            errors.append("Purchase order number is required.")
+        elif PurchaseOrder.objects.filter(po_number__iexact=po_number).exists():
+            errors.append(f"Purchase Order number '{po_number}' already exists.")
+
+        if not product_ids:
+            errors.append("Add at least one medicine to the purchase order.")
+        if not (len(product_ids) == len(quantities) == len(expected_rates)):
+            errors.append("Some item rows are incomplete. Please review the order items.")
+
+        seen_products = set()
+        valid_lines = []
+        for index, product_id in enumerate(product_ids):
+            row = {
+                'product': product_id,
+                'quantity': quantities[index] if index < len(quantities) else '1',
+                'expected_rate': expected_rates[index] if index < len(expected_rates) else '',
+            }
+            initial_rows.append(row)
+
+            if not product_id.isdigit():
+                errors.append(f"Row {index + 1}: select a valid medicine.")
+                continue
+            if product_id in seen_products:
+                errors.append(f"Row {index + 1}: the same medicine is added more than once. Combine its quantity into one row.")
+                continue
+            seen_products.add(product_id)
+
+            product = products.filter(pk=int(product_id)).first()
+            if not product:
+                errors.append(f"Row {index + 1}: selected medicine is inactive or unavailable.")
+                continue
+
+            try:
+                qty = int(quantities[index])
+                if qty <= 0:
+                    raise ValueError
+            except (ValueError, TypeError, IndexError):
+                errors.append(f"Row {index + 1}: quantity must be a whole number greater than zero.")
+                continue
+
+            try:
+                rate = Decimal(expected_rates[index])
+                if not rate.is_finite() or rate < 0 or rate > Decimal('9999999999.99'):
+                    raise InvalidOperation
+            except (InvalidOperation, ValueError, TypeError, IndexError):
+                errors.append(f"Row {index + 1}: enter a valid non-negative expected purchase rate.")
+                continue
+
+            valid_lines.append((product, qty, rate))
+
+        if not errors:
+            try:
+                po = PurchaseOrder.objects.create(
+                    po_number=po_number,
+                    supplier=supplier,
+                    po_date=parsed_po_date,
+                    # A PO is Draft until the user actually sends it to the supplier.
+                    status='Draft',
+                    created_by=request.user,
+                )
+                net_amount = Decimal('0.00')
+                for product, qty, rate in valid_lines:
+                    line_total = (Decimal(qty) * rate).quantize(Decimal('0.01'))
+                    net_amount += line_total
+                    PurchaseOrderItem.objects.create(
+                        purchase_order=po,
+                        product=product,
+                        quantity=qty,
+                        expected_rate=rate,
+                        total_amount=line_total,
+                    )
+                po.net_amount = net_amount.quantize(Decimal('0.01'))
+                po.save(update_fields=['net_amount'])
+                messages.success(
+                    request,
+                    f"Purchase Order {po.po_number} saved as Draft. Review it and send it to the supplier."
+                )
+                return redirect('po_list')
+            except IntegrityError:
+                errors.append("This Purchase Order number already exists. Please generate a new PO number and try again.")
+
     context = {
         'suppliers': suppliers,
         'products': products,
         'auto_po_number': auto_po_number,
-        'page_title': 'Create Purchase Order'
+        'form_values': form_values,
+        'initial_rows': initial_rows,
+        'form_errors': errors,
+        'page_title': 'Create Purchase Order',
     }
     return render(request, 'purchase/po_form.html', context)
 
