@@ -462,28 +462,29 @@
     document.addEventListener('DOMContentLoaded', function() {
         var qrData = "{{ qr_data|escapejs }}";
         
-        var qrContainer = document.getElementById('qr-code-container');
-        if (qrContainer && typeof QRCode !== 'undefined') {
-            new QRCode(qrContainer, {
-                text: qrData,
-                width: 72,
-                height: 72,
-                colorDark: "#000000",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.M
-            });
-        }
-
         // Print an original and a copy in the two halves of one A4 sheet.
         var originalInvoice = document.querySelector('.invoice-card');
         if (originalInvoice && !document.querySelector('.invoice-copy')) {
             var invoiceCopy = originalInvoice.cloneNode(true);
             invoiceCopy.classList.add('invoice-copy');
             var copyLabel = invoiceCopy.querySelector('.copy-label');
-            if (copyLabel) {
-                copyLabel.textContent = 'COPY';
-            }
+            if (copyLabel) copyLabel.textContent = 'COPY';
             originalInvoice.parentNode.appendChild(invoiceCopy);
+        }
+
+        // Render both QR codes after cloning; canvas pixels are not reliably cloned.
+        if (typeof QRCode !== 'undefined') {
+            document.querySelectorAll('.invoice-card #qr-code-container').forEach(function(qrContainer) {
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: qrData,
+                    width: 72,
+                    height: 72,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            });
         }
         
         // Automatically trigger print dialog on page load
