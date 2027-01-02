@@ -125,7 +125,6 @@ Schema:
                         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                             raise ValueError("Gemini returned an invalid invoice structure.")
                         elapsed = time.perf_counter() - started_at
-                        settings.LOGGER.info if hasattr(settings, "LOGGER") else None
                         return data
 
                     try:
