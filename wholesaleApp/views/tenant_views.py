@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
@@ -323,3 +324,49 @@ def tenant_email_settings(request):
         'user_perms': get_user_permissions_context(request.user)
     }
     return render(request, 'tenant/email_settings.html', context)
+
+@login_required
+@tenant_owner_required
+def tenant_payment_settings(request):
+    """Manage bank and UPI details for the currently active tenant."""
+    tenant = getattr(request, 'tenant', None)
+    if not tenant:
+        messages.error(request, "No active firm found.")
+        return redirect('home')
+
+    if request.method == 'POST':
+        account_name = request.POST.get('bank_account_name', '').strip()
+        bank_name = request.POST.get('bank_name', '').strip()
+        account_number = request.POST.get('bank_account_number', '').strip().replace(' ', '')
+        ifsc = request.POST.get('bank_ifsc', '').strip().upper().replace(' ', '')
+        branch = request.POST.get('bank_branch', '').strip()
+        upi_id = request.POST.get('upi_id', '').strip()
+
+        if account_number and not account_number.isdigit():
+            messages.error(request, "Bank account number must contain digits only.")
+        elif ifsc and (len(ifsc) != 11 or not ifsc[:4].isalpha() or ifsc[4] != '0'):
+            messages.error(request, "Enter a valid 11-character IFSC code.")
+        elif upi_id and ('@' not in upi_id or ' ' in upi_id):
+            messages.error(request, "Enter a valid UPI ID, e.g. firm@okaxis.")
+        else:
+            tenant.bank_account_name = account_name
+            tenant.bank_name = bank_name
+            tenant.bank_account_number = account_number
+            tenant.bank_ifsc = ifsc
+            tenant.bank_branch = branch
+            tenant.upi_id = upi_id
+            tenant.save(update_fields=[
+                'bank_account_name', 'bank_name', 'bank_account_number',
+                'bank_ifsc', 'bank_branch', 'upi_id', 'updated_at'
+            ])
+            log_activity(request, "UPDATE", "TenantPaymentDetails", tenant.company_name,
+                         object_id=tenant.id, description="Firm bank and UPI payment details updated.")
+            messages.success(request, "Bank and UPI payment details saved successfully.")
+            return redirect('tenant_payment_settings')
+
+    return render(request, 'tenant/payment_settings.html', {
+        'tenant': tenant,
+        'page_title': 'Firm Profile & Payment Details',
+        'user_perms': get_user_permissions_context(request.user),
+    })
+
