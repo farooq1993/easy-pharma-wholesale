@@ -51,11 +51,11 @@
             </div>
         </div>
 
-        {% if entry.bill_attachment %}
+        {% if entry.bill_attachment_data %}
         <div class="mb-4 p-3 border rounded-3">
             <div class="fw-semibold mb-2"><i class="bi bi-paperclip me-1"></i>Original Supplier Bill</div>
-            <a href="{{ entry.bill_attachment.url }}" target="_blank" rel="noopener">View uploaded supplier bill</a>
-            {% if entry.bill_attachment.name|lower|slice:"-4:" != ".pdf" %}
+            <a href="{% url 'purchase_bill_attachment' entry.pk %}" target="_blank" rel="noopener">View uploaded supplier bill</a>
+            {% if entry.bill_attachment_content_type|slice:":6" == "image/" %}
             <div class="mt-2"><img src="{{ entry.bill_attachment.url }}" alt="Original supplier bill" style="max-width:100%;max-height:520px;object-fit:contain;"></div>
             {% endif %}
         </div>
