@@ -60,6 +60,50 @@ def get_product_details(request, pk):
     return JsonResponse(data)
 
 
+
+@login_required
+def po_last_purchase_rate(request):
+    """Return the latest purchase rate for a product from the selected supplier."""
+    from django.views.decorators.http import require_GET
+
+    supplier_id = (request.GET.get('supplier_id') or '').strip()
+    product_id = (request.GET.get('product_id') or '').strip()
+    if not supplier_id.isdigit() or not product_id.isdigit():
+        return JsonResponse({'found': False, 'message': 'Select a supplier and medicine.'}, status=400)
+
+    supplier = get_object_or_404(SupplierMaster, pk=int(supplier_id), status=True, is_deleted=False)
+    product = get_object_or_404(ProductMaster, pk=int(product_id), is_deleted=False)
+
+    # Both models are tenant-scoped; the history query is restricted to the
+    # same supplier + product and ordered by the actual supplier invoice date.
+    last_item = (
+        PurchaseEntryItem.objects
+        .filter(product=product, purchase_entry__supplier=supplier)
+        .select_related('purchase_entry')
+        .order_by('-purchase_entry__invoice_date', '-purchase_entry_id', '-id')
+        .first()
+    )
+
+    if not last_item:
+        return JsonResponse({
+            'found': False,
+            'supplier_id': supplier.id,
+            'product_id': product.id,
+            'message': 'No previous purchase from this supplier.',
+        })
+
+    invoice = last_item.purchase_entry
+    return JsonResponse({
+        'found': True,
+        'supplier_id': supplier.id,
+        'product_id': product.id,
+        'purchase_rate': str(last_item.purchase_rate),
+        'invoice_date': invoice.invoice_date.isoformat() if invoice.invoice_date else '',
+        'invoice_number': invoice.invoice_number or '',
+        'purchase_unit': last_item.purchase_unit or '',
+    })
+
+
 # ==================== PURCHASE ORDER VIEWS ====================
 @login_required
 def po_list(request):
