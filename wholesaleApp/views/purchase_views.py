@@ -15,6 +15,8 @@ from wholesaleApp.models import (
     ProductBatch,
     PurchaseOrder,
     PurchaseOrderItem,
+    PurchaseOrderReceipt,
+    PurchaseOrderReceiptItem,
     PurchaseEntry,
     PurchaseEntryItem
 )
@@ -284,6 +286,119 @@ def po_create(request):
         'page_title': 'Create Purchase Order',
     }
     return render(request, 'purchase/po_form.html', context)
+
+
+@login_required
+@transaction.atomic
+def po_receive(request, pk):
+    """Record partial/full goods receipt; stock changes only on invoice entry."""
+    from wholesaleApp.views.security_helpers import has_feature_access
+    from django.utils import timezone
+    from django.utils.dateparse import parse_date
+    import uuid
+
+    if not has_feature_access(request.user, 'po_view'):
+        messages.error(request, "You do not have permission to receive Purchase Orders.")
+        return redirect('po_list')
+
+    po = get_object_or_404(
+        PurchaseOrder.objects.select_for_update().select_related('supplier').prefetch_related('items__product'),
+        pk=pk
+    )
+    if po.status in ('Draft', 'Cancelled', 'Completed'):
+        messages.error(request, "Only sent or partially received orders can receive goods.")
+        return redirect('po_list')
+
+    items = list(po.items.select_related('product').all())
+    if not items:
+        messages.error(request, "This purchase order has no items.")
+        return redirect('po_list')
+
+    if request.method == 'POST':
+        received_date = parse_date((request.POST.get('received_date') or '').strip())
+        receipt_number = (request.POST.get('receipt_number') or '').strip()
+        receipt_number = receipt_number or f"GRN-{timezone.localdate():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
+        supplier_reference = (request.POST.get('supplier_reference') or '').strip()
+        notes = (request.POST.get('notes') or '').strip()
+
+        if not received_date:
+            messages.error(request, "Enter a valid goods received date.")
+            return redirect('po_receive', pk=po.pk)
+        if PurchaseOrderReceipt.objects.filter(receipt_number__iexact=receipt_number).exists():
+            messages.error(request, "This goods receipt number already exists.")
+            return redirect('po_receive', pk=po.pk)
+
+        valid_rows, errors = [], []
+        for item in items:
+            raw_qty = (request.POST.get(f'received_{item.pk}') or '0').strip()
+            try:
+                qty = int(raw_qty)
+                if qty < 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors.append(f"{item.product.name}: enter a valid whole number.")
+                continue
+            if qty > item.pending_quantity:
+                errors.append(f"{item.product.name}: only {item.pending_quantity} packs are pending.")
+            elif qty:
+                valid_rows.append((item, qty))
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            return redirect('po_receive', pk=po.pk)
+        if not valid_rows:
+            messages.error(request, "Enter at least one received quantity.")
+            return redirect('po_receive', pk=po.pk)
+
+        receipt = PurchaseOrderReceipt.objects.create(
+            purchase_order=po,
+            receipt_number=receipt_number,
+            received_date=received_date,
+            supplier_reference=supplier_reference,
+            notes=notes,
+            created_by=request.user,
+        )
+        for item, qty in valid_rows:
+            PurchaseOrderReceiptItem.objects.create(
+                receipt=receipt, purchase_order_item=item, received_quantity=qty
+            )
+            item.received_quantity += qty
+            item.save(update_fields=['received_quantity'])
+
+        pending = sum(item.pending_quantity for item in items)
+        po.status = 'Completed' if pending == 0 else 'Partially Received'
+        po.save(update_fields=['status', 'updated_at'])
+        messages.success(request, f"Goods receipt {receipt.receipt_number} saved. {pending} packs remain pending.")
+        return redirect('po_list')
+
+    return render(request, 'purchase/po_receive.html', {
+        'order': po,
+        'items': items,
+        'receipts': po.receipts.prefetch_related('items__purchase_order_item__product'),
+        'receipt_number': f"GRN-{timezone.localdate():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}",
+        'today': timezone.localdate(),
+        'page_title': f'Receive Goods - {po.po_number}',
+    })
+
+
+@login_required
+@transaction.atomic
+def po_mark_sent(request, pk):
+    from wholesaleApp.views.security_helpers import has_feature_access
+    if request.method != 'POST':
+        return redirect('po_list')
+    if not has_feature_access(request.user, 'po_create'):
+        messages.error(request, "You do not have permission to update Purchase Orders.")
+        return redirect('po_list')
+    po = get_object_or_404(PurchaseOrder.objects.select_for_update(), pk=pk)
+    if po.status != 'Draft' or not po.items.exists():
+        messages.error(request, "Only a Draft order containing items can be marked as Sent.")
+    else:
+        po.status = 'Sent'
+        po.save(update_fields=['status', 'updated_at'])
+        messages.success(request, f"{po.po_number} marked as Sent.")
+    return redirect('po_list')
 
 
 
