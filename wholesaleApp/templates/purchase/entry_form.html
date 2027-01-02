@@ -2307,8 +2307,9 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         });
     });
 
-    function openProductModal(targetProdId) {
-        const prodId = targetProdId || document.getElementById("entryProdId").value;
+    function openProductModal(targetProdId, forceCreate = false) {
+        const selectedProductId = document.getElementById("entryProdId").value;
+        const prodId = forceCreate ? '' : (targetProdId || selectedProductId);
         const modalTitle = document.getElementById('productModalTitle');
         const submitBtn = document.getElementById('productModalSubmitBtn');
         const editIdInput = document.getElementById('editProdId');
@@ -2355,8 +2356,16 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             }
         }
 
+        const modalElement = document.getElementById('addProductModal');
         const modal = getBSModal('addProductModal');
-        if (modal) modal.show();
+        if (modal) {
+            modal.show();
+        } else if (modalElement && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        } else {
+            console.error('Product modal could not be initialized: Bootstrap Modal is unavailable.');
+            showToast('Product form could not open. Refresh the page and try again.', 'error');
+        }
     }
 
     // Quick Add / Edit Product AJAX
@@ -2608,7 +2617,9 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         const item = scannedItemRows[index];
         if (!item) return;
         activeMissingScannedIndex = index;
-        openProductModal();
+        // Missing invoice items must always open the create form, never edit the currently selected product.
+        document.getElementById('entryProdId').value = '';
+        openProductModal(null, true);
         document.getElementById('prodName').value = item.product_name || '';
         document.getElementById('prodPack').value = item.pack_size || '';
         const hsn = document.getElementById('prodHsn');
