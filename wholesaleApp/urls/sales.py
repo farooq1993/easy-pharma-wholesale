@@ -14,7 +14,9 @@ from wholesaleApp.views.sales_views import (
     get_customer_credit_notes,
     sales_return_list,
     sales_return_create,
-    sales_return_delete
+    sales_return_delete,
+    api_sales_return_invoices,
+    api_sales_return_invoice_lines
 )
 
 urlpatterns = [
@@ -31,6 +33,8 @@ urlpatterns = [
     # Sales Returns
     path('sales/return/list/', sales_return_list, name='sales_return_list'),
     path('sales/return/create/', sales_return_create, name='sales_return_create'),
+    path('api/sales/return/invoices/', api_sales_return_invoices, name='api_sales_return_invoices'),
+    path('api/sales/return/invoice/<int:invoice_id>/lines/', api_sales_return_invoice_lines, name='api_sales_return_invoice_lines'),
     path('sales/return/<int:pk>/delete/', sales_return_delete, name='sales_return_delete'),
 
     # API batch/rate fetchers
