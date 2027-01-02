@@ -3,6 +3,7 @@ import json
 import mimetypes
 import re
 import time
+import logging
 
 import requests
 from django.conf import settings
@@ -10,8 +11,6 @@ from django.conf import settings
 ALLOWED_MIME_TYPES = {
     "image/jpeg", "image/png", "image/webp", "application/pdf",
 }
-# Project root: D:\easy-pharma-wholesale
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def extract_purchase_bill_data(uploaded_file):
@@ -85,13 +84,13 @@ Schema:
                 }},
             ],
         }],
-        "generationConfig": {"temperature": 0, "maxOutputTokens": 4096},
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "maxOutputTokens": 4096},
     }
 
     last_error = "Gemini did not return a response."
     # Flash-Lite is the low-latency first choice for invoice extraction.
     # Use the larger Flash model only when the requested model is unavailable.
-    model_names = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    model_names = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
     started_at = time.perf_counter()
 
     with requests.Session() as session:
@@ -118,10 +117,16 @@ Schema:
                         parts = response.json()["candidates"][0]["content"]["parts"]
                         raw_text = next((p.get("text", "") for p in parts if p.get("text")), "")
                         cleaned = raw_text.strip()
-                        fenced = re.search(r"```(?:json)?\\s*(.*?)\\s*```", cleaned, re.S)
+                        if not cleaned:
+                            finish_reason = response.json().get('candidates', [{}])[0].get('finishReason', 'unknown')
+                            raise ValueError(f'Gemini returned empty text (finish reason: {finish_reason}). Try a clearer or smaller invoice image.')
+                        fenced = re.search(r'```(?:json)?\s*(.*?)\s*```', cleaned, re.S)
                         if fenced:
-                            cleaned = fenced.group(1)
-                        data = json.loads(cleaned)
+                            cleaned = fenced.group(1).strip()
+                        try:
+                            data = json.loads(cleaned)
+                        except json.JSONDecodeError as exc:
+                            raise ValueError('Gemini returned invalid invoice JSON. Please retry with a clearer invoice image.') from exc
                         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
                             raise ValueError("Gemini returned an invalid invoice structure.")
                         elapsed = time.perf_counter() - started_at
