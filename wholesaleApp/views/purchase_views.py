@@ -148,6 +148,26 @@ def po_create(request):
     return render(request, 'purchase/po_form.html', context)
 
 
+
+ALLOWED_PURCHASE_BILL_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}
+MAX_PURCHASE_BILL_SIZE = 10 * 1024 * 1024  # 10 MB
+
+def _validate_purchase_bill_upload(uploaded_file):
+    """Validate supplier bill attachments before writing stock/accounting records."""
+    if not uploaded_file:
+        return None
+    import os
+    extension = os.path.splitext(uploaded_file.name)[1].lower()
+    if extension not in ALLOWED_PURCHASE_BILL_EXTENSIONS:
+        return "Only JPG, PNG, WEBP images or PDF supplier bills are allowed."
+    if uploaded_file.size > MAX_PURCHASE_BILL_SIZE:
+        return "Supplier bill attachment must be 10 MB or smaller."
+    content_type = (getattr(uploaded_file, 'content_type', '') or '').lower()
+    allowed_types = {'image/jpeg', 'image/png', 'image/webp', 'application/pdf'}
+    if content_type and content_type not in allowed_types:
+        return "The uploaded file type is not supported. Please upload a bill image or PDF."
+    return None
+
 # ==================== PURCHASE ENTRY (INVOICE) VIEWS ====================
 @login_required
 def purchase_entry_list(request):
@@ -258,6 +278,18 @@ def purchase_entry_create(request):
         if is_date_in_closed_fy(invoice_date):
             messages.error(request, "Action Denied: The selected invoice date falls within a closed Financial Year.")
             return redirect('purchase_entry_list')
+        bill_attachment = request.FILES.get('bill_attachment')
+        upload_error = _validate_purchase_bill_upload(bill_attachment)
+        if upload_error:
+            messages.error(request, upload_error)
+            return redirect('purchase_entry_create')
+
+        bill_attachment = request.FILES.get('bill_attachment')
+        upload_error = _validate_purchase_bill_upload(bill_attachment)
+        if upload_error:
+            messages.error(request, upload_error)
+            return redirect('purchase_entry_edit', pk=entry.pk)
+
         payment_type = request.POST.get('payment_type', 'Credit')
         gross_amount = Decimal(request.POST.get('gross_amount', 0))
         discount_amount = Decimal(request.POST.get('discount_amount', 0))
@@ -269,6 +301,7 @@ def purchase_entry_create(request):
             supplier_id=supplier_id,
             invoice_number=invoice_number,
             invoice_date=invoice_date,
+            bill_attachment=bill_attachment,
             payment_type=payment_type,
             gross_amount=gross_amount,
             discount_amount=discount_amount,
@@ -470,6 +503,8 @@ def purchase_entry_edit(request, pk):
         entry.discount_amount = discount_amount
         entry.gst_amount = gst_amount
         entry.net_amount = net_amount
+        if bill_attachment:
+            entry.bill_attachment = bill_attachment
         entry.save()
         
         # 5. Extract item rows
