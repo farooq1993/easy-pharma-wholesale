@@ -1832,6 +1832,7 @@ class InvoiceEmailTests(TestCase):
         from wholesaleApp.models.purchase import ProductBatch
         from wholesaleApp.models.sales import SalesInvoice, SalesInvoiceItem
         from django.contrib.auth.models import User
+        from django.utils import timezone
         
         self.user = User.objects.create_user(username="testuser", password="password")
         from wholesaleApp.views.security_helpers import seed_default_permissions
@@ -1875,7 +1876,7 @@ class InvoiceEmailTests(TestCase):
             tenant=self.tenant,
             invoice_number="INV-2026-0001",
             customer=self.customer,
-            invoice_date="2026-07-26",
+            invoice_date=timezone.localdate(),
             gross_amount=80.00,
             discount_amount=0.00,
             gst_amount=9.60,
