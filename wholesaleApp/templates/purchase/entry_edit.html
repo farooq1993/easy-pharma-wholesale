@@ -906,7 +906,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     ${item.expiryMask}
                     <input type="hidden" name="expiry_date[]" value="${item.expiryReal}">
                 </td>
-                <td class="fw-bold">${qty} ${item.purchaseUnit || "STRIP"}</td>
+                <td class="fw-bold">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">+${freeQty} ${freeUnit}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
