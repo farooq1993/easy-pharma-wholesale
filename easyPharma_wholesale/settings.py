@@ -112,12 +112,14 @@ WSGI_APPLICATION = 'easyPharma_wholesale.wsgi.application'
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
 # Database configuration
-# If DATABASE_URL / POSTGRES_URL is present, use PostgreSQL in both local
-# development and production. This lets local migrations target Neon when
-# the developer explicitly configures the Neon URL in .env.
-db_url = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
-
-if db_url:
+# Local development always uses SQLite.
+# Vercel / production uses Neon PostgreSQL through DATABASE_URL or POSTGRES_URL.
+if IS_PRODUCTION:
+    db_url = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
+    if not db_url:
+        raise ImproperlyConfigured(
+            'DATABASE_URL must be set in production; Neon PostgreSQL is required.'
+        )
     DATABASES = {
         'default': dj_database_url.config(
             default=db_url,
@@ -126,10 +128,6 @@ if db_url:
             ssl_require=True,
         )
     }
-elif IS_PRODUCTION:
-    raise ImproperlyConfigured(
-        'DATABASE_URL must be set in production; Vercel SQLite is not persistent.'
-    )
 else:
     DATABASES = {
         'default': {
