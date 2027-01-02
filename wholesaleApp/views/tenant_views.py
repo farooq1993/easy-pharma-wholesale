@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
 import logging
+import re
 from wholesaleApp.models.tenant import Tenant
 from wholesaleApp.views.security_helpers import get_user_permissions_context, tenant_owner_required, log_activity
 from wholesaleApp.utils.gst import GST_STATE_CODES, GST_STATE_CHOICES, gst_state_code
@@ -334,26 +335,41 @@ def tenant_payment_settings(request):
         messages.error(request, "No active firm found.")
         return redirect('home')
 
+    # Preserve submitted values when validation fails.
+    form_data = {
+        'bank_account_name': tenant.bank_account_name or '',
+        'bank_name': tenant.bank_name or '',
+        'bank_account_number': tenant.bank_account_number or '',
+        'bank_ifsc': tenant.bank_ifsc or '',
+        'bank_branch': tenant.bank_branch or '',
+        'upi_id': tenant.upi_id or '',
+    }
+
     if request.method == 'POST':
-        account_name = request.POST.get('bank_account_name', '').strip()
-        bank_name = request.POST.get('bank_name', '').strip()
-        account_number = request.POST.get('bank_account_number', '').strip().replace(' ', '')
-        ifsc = request.POST.get('bank_ifsc', '').strip().upper().replace(' ', '')
-        branch = request.POST.get('bank_branch', '').strip()
-        upi_id = request.POST.get('upi_id', '').strip()
+        form_data = {
+            'bank_account_name': request.POST.get('bank_account_name', '').strip(),
+            'bank_name': request.POST.get('bank_name', '').strip(),
+            'bank_account_number': request.POST.get('bank_account_number', '').strip().replace(' ', ''),
+            'bank_ifsc': request.POST.get('bank_ifsc', '').strip().upper().replace(' ', ''),
+            'bank_branch': request.POST.get('bank_branch', '').strip(),
+            'upi_id': request.POST.get('upi_id', '').strip(),
+        }
+        account_number = form_data['bank_account_number']
+        ifsc = form_data['bank_ifsc']
+        upi_id = form_data['upi_id']
 
         if account_number and not account_number.isdigit():
             messages.error(request, "Bank account number must contain digits only.")
-        elif ifsc and (len(ifsc) != 11 or not ifsc[:4].isalpha() or ifsc[4] != '0'):
-            messages.error(request, "Enter a valid 11-character IFSC code.")
-        elif upi_id and ('@' not in upi_id or ' ' in upi_id):
+        elif ifsc and not re.fullmatch(r'[A-Z]{4}0[A-Z0-9]{6}', ifsc):
+            messages.error(request, "Enter a valid IFSC code: 4 letters, then 0, followed by 6 letters or digits (11 characters total).")
+        elif upi_id and not re.fullmatch(r'[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}', upi_id):
             messages.error(request, "Enter a valid UPI ID, e.g. firm@okaxis.")
         else:
-            tenant.bank_account_name = account_name
-            tenant.bank_name = bank_name
+            tenant.bank_account_name = form_data['bank_account_name']
+            tenant.bank_name = form_data['bank_name']
             tenant.bank_account_number = account_number
             tenant.bank_ifsc = ifsc
-            tenant.bank_branch = branch
+            tenant.bank_branch = form_data['bank_branch']
             tenant.upi_id = upi_id
             tenant.save(update_fields=[
                 'bank_account_name', 'bank_name', 'bank_account_number',
@@ -366,7 +382,7 @@ def tenant_payment_settings(request):
 
     return render(request, 'tenant/payment_settings.html', {
         'tenant': tenant,
+        'form_data': form_data,
         'page_title': 'Firm Profile & Payment Details',
         'user_perms': get_user_permissions_context(request.user),
     })
-
