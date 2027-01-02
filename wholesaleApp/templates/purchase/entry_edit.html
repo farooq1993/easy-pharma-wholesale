@@ -838,7 +838,8 @@
         const wrate = parseFloat(item.wholesaleRate) || 0;
         const rateC = parseFloat(item.rateC) || 0;
 
-        const baseTaxable = qty * prate;
+        const purchaseFactor = (item.purchaseUnit || "STRIP") === "BOX" ? Math.max(1, parseInt(item.stripsPerBox, 10) || 1) : 1;
+        const baseTaxable = qty * prate * purchaseFactor;
         const discAmt = baseTaxable * (discPct / 100);
         const taxableAfterDisc = baseTaxable - discAmt;
         const gstAmt = taxableAfterDisc * (gstPct / 100);
