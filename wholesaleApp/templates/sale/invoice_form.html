@@ -202,6 +202,24 @@
         background-color: rgba(13, 110, 253, 0.12) !important;
         box-shadow: inset 0 0 0 1px #0d6efd;
     }
+
+    /* Sales workflow loading feedback */
+    #saleLoadingOverlay {
+        position: fixed; inset: 0; z-index: 2100;
+        display: none; align-items: center; justify-content: center;
+        background: rgba(15, 23, 42, .42); backdrop-filter: blur(2px);
+        padding: 1rem;
+    }
+    #saleLoadingOverlay.is-visible { display: flex; }
+    #saleLoadingOverlay .sale-loading-card {
+        min-width: 230px; max-width: 90vw; text-align: center;
+        background: #fff; border-radius: 16px; padding: 22px 28px;
+        box-shadow: 0 18px 50px rgba(15,23,42,.22);
+    }
+    .sale-inline-loading {
+        display: inline-flex; align-items: center; gap: .45rem;
+        color: #0f766e; font-size: .82rem; font-weight: 600;
+    }
 </style>
 {% include 'sale/_ui.html' %}
 {% include 'sale/_billing.html' %}
@@ -213,7 +231,15 @@
         <span class="bill-keys text-muted small"><kbd>F2</kbd> New row &nbsp; <kbd>Enter</kbd> Next &nbsp; <kbd>F4</kbd> Add new</span>
     </div>
     <div class="card-body">
-        <form method="POST" id="invoiceForm">
+        <div id="saleLoadingOverlay" role="status" aria-live="polite" aria-hidden="true">
+    <div class="sale-loading-card">
+        <div class="spinner-border text-success mb-3" role="status" aria-hidden="true"></div>
+        <div id="saleLoadingMessage" class="fw-bold text-dark">Please wait...</div>
+        <div class="small text-muted mt-1">Please do not close this page.</div>
+    </div>
+</div>
+
+<form method="POST" id="invoiceForm">
             {% csrf_token %}
             
             {% if request.tenant.business_mode == 'Dual' %}
@@ -886,18 +912,52 @@
     })).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base', numeric: true }));
 
     const batchCache = {};
+    let saleLoadingCount = 0;
+
+    function showSaleLoader(message = "Loading...") {
+        const overlay = document.getElementById("saleLoadingOverlay");
+        const label = document.getElementById("saleLoadingMessage");
+        if (label) label.textContent = message;
+        if (overlay) {
+            overlay.classList.add("is-visible");
+            overlay.setAttribute("aria-hidden", "false");
+        }
+        saleLoadingCount += 1;
+    }
+
+    function hideSaleLoader() {
+        saleLoadingCount = Math.max(0, saleLoadingCount - 1);
+        if (saleLoadingCount === 0) {
+            const overlay = document.getElementById("saleLoadingOverlay");
+            if (overlay) {
+                overlay.classList.remove("is-visible");
+                overlay.setAttribute("aria-hidden", "true");
+            }
+        }
+    }
 
     function fetchProductBatches(productId, callback) {
         if (batchCache[productId]) {
             if (callback) callback(batchCache[productId]);
             return;
         }
+        showSaleLoader("Loading product batches...");
         fetch(`/api/product/${productId}/batches/`)
-            .then(res => res.json())
+            .then(res => {
+                if (!res.ok) throw new Error(`Batch request failed (HTTP ${res.status})`);
+                return res.json();
+            })
             .then(batches => {
+                if (!Array.isArray(batches)) throw new Error("Invalid batch response");
                 batchCache[productId] = batches;
                 if (callback) callback(batches);
-            });
+            })
+            .catch(error => {
+                console.error("Product batch loading failed:", error);
+                showToast("Unable to load product batches. Please check connection and try again.", "danger");
+                if (callback) callback([]);
+            })
+            .finally(hideSaleLoader);
     }
 
     // ==================== PREMIUM COMBOBOX ENGINE ====================
@@ -1447,7 +1507,7 @@
     function loadProductSalesHistory(productId) {
         const historyEl = document.getElementById("inspectSalesHistory");
         if (!historyEl) return;
-        historyEl.innerHTML = `<div class="text-muted text-center py-2">Loading sales history...</div>`;
+        historyEl.innerHTML = `<div class="text-muted text-center py-3"><span class="spinner-border spinner-border-sm text-success me-2" role="status"></span>Loading sales history...</div>`;
         fetch(`/api/product/${productId}/sales-history/`)
             .then(res => res.json())
             .then(history => {
@@ -2138,6 +2198,7 @@
     }
 
     document.getElementById("invoiceForm").addEventListener("submit", function(e) {
+        const submitButton = document.getElementById("submitBtn");
         const rows = document.querySelectorAll("#invoiceTable tbody tr");
         if (rows.length === 0) {
             e.preventDefault();
@@ -2151,6 +2212,14 @@
                 e.preventDefault();
                 return;
             }
+        }
+
+        // Show progress only after all client-side validation passes.
+        if (submitButton && !submitButton.dataset.submitting) {
+            submitButton.dataset.submitting = "true";
+            submitButton.disabled = true;
+            submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Saving Invoice...';
+            showSaleLoader("Saving sales invoice...");
         }
     });
 
