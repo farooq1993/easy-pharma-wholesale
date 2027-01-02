@@ -1751,7 +1751,21 @@
     let modalHistoryRates = null;
 
     function calculateSuggestedSellingRates() {
-        const effectiveCost = parseFloat(document.getElementById("modalEffectiveCostDisp")?.textContent) || 0;
+        const displayedCost = parseFloat(document.getElementById("modalEffectiveCostDisp")?.textContent) || 0;
+        const prodId = document.getElementById("entryProdId")?.value || "";
+        const product = productCatalog[prodId] || {};
+        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "STRIP";
+        const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
+        const stripsPerBox = Math.max(1, parseInt(product.stripsPerBox, 10) || 1);
+        const paidQty = parseFloat(document.getElementById("entryQty")?.value) || 0;
+        const freeQty = parseFloat(document.getElementById("entryFree")?.value) || 0;
+        const purchaseFactor = purchaseUnit === "BOX" ? stripsPerBox : 1;
+        const freeFactor = freeUnit === "BOX" ? stripsPerBox : 1;
+        const baseStockQty = paidQty * purchaseFactor + freeQty * freeFactor;
+        const enteredPurchaseRate = parseFloat(document.getElementById("entryPrate")?.value) || 0;
+        const discountPct = parseFloat(document.getElementById("entryDiscPct")?.value) || 0;
+        const effectiveCost = displayedCost > 0 ? displayedCost :
+            (baseStockQty > 0 ? (paidQty * enteredPurchaseRate * (1 - discountPct / 100)) / baseStockQty : 0);
         if (effectiveCost <= 0) { showToast("Enter purchase rate, quantity and free quantity first.", "warning"); return; }
         const getRate = id => { const margin = parseFloat(document.getElementById(id)?.value); if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null; return effectiveCost / (1 - margin / 100); };
         const a = getRate("targetMarginA"), b = getRate("targetMarginB"), c = getRate("targetMarginC");
