@@ -1187,21 +1187,19 @@ def scan_purchase_bill(request):
                     if not isinstance(item, dict):
                         continue
 
-                    # Gemini may return the printed purchase value under
-                    # different invoice-column aliases (Pur Rate, PTR, Net Rate).
-                    # Prefer the explicit purchase-rate fields, then the common
-                    # pharmacy invoice aliases. Never derive this from MRP.
+                    # PTS is the supplier's stockist purchase rate on common
+                    # wholesale invoices. Prefer PTS, then explicit purchase-rate
+                    # aliases. PTR is a separate retailer price and is not a fallback.
                     raw_purchase_rate = next(
                         (
                             item.get(key)
                             for key in (
+                                "pts",
                                 "purchase_rate",
                                 "purchase_price",
                                 "pur_rate",
                                 "purchaseRate",
-                                "ptr",
                                 "net_rate",
-                                "pts",
                                 "rate",
                             )
                             if item.get(key) not in (None, "")
