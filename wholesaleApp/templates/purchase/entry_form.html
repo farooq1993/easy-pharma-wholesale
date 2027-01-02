@@ -2656,8 +2656,10 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             const gst = parseFloat(item.gst_rate) || 0;
             const discountPct = parseFloat(item.discount_percent) || 0;
             const pricingCost = prate * (1 - discountPct / 100);
-            const suggestedRetailRate = Number(item.sale_rate) > 0 ? Number(item.sale_rate) : Number((pricingCost * 1.20).toFixed(2));
-            const suggestedWholesaleRate = Number(item.wholesale_rate) > 0 ? Number(item.wholesale_rate) : Number((pricingCost * 1.10).toFixed(2));
+            // Apply the configured EasyPharma default policy consistently.
+            // Do not reuse PTR/PTS or stale master rates as final suggested rates.
+            const suggestedRetailRate = Number((pricingCost * 1.20).toFixed(2));
+            const suggestedWholesaleRate = Number((pricingCost * 1.10).toFixed(2));
             const lineTotal = (qty * prate) * (1 - discountPct / 100) * (1 + gst / 100);
 
             tbody.insertAdjacentHTML('beforeend', `
