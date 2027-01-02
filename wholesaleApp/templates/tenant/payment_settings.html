@@ -1,0 +1,48 @@
+{% extends 'includes/base.html' %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-0 p-4">
+            <h4 class="fw-bold text-primary mb-1"><i class="bi bi-building-gear me-2"></i>Firm Profile & Payment Details</h4>
+            <p class="text-muted mb-0">Manage registered firm details and the bank / UPI information printed on sales invoices.</p>
+        </div>
+        <div class="card-body p-4 pt-0">
+            <ul class="nav nav-tabs mb-4" role="tablist">
+                <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#firmDetails" type="button">Firm Details</button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#bankDetails" type="button">Bank & UPI Details</button></li>
+            </ul>
+            <div class="tab-content">
+                <section class="tab-pane fade show active" id="firmDetails">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label text-muted">Firm Name</label><div class="form-control bg-light">{{ tenant.company_name|default:"—" }}</div></div>
+                        <div class="col-md-6"><label class="form-label text-muted">Tenant Code</label><div class="form-control bg-light">{{ tenant.name|default:"—" }}</div></div>
+                        <div class="col-md-6"><label class="form-label text-muted">Drug Licence Number</label><div class="form-control bg-light">{{ tenant.dl_number|default:"—" }}</div></div>
+                        <div class="col-md-6"><label class="form-label text-muted">DL Expiry</label><div class="form-control bg-light">{{ tenant.dl_expiry_date|date:"d-m-Y"|default:"—" }}</div></div>
+                        <div class="col-md-6"><label class="form-label text-muted">GSTIN</label><div class="form-control bg-light">{{ tenant.gstin|default:"—" }}</div></div>
+                        <div class="col-md-6"><label class="form-label text-muted">Phone</label><div class="form-control bg-light">{{ tenant.phone|default:"—" }}</div></div>
+                        <div class="col-12"><label class="form-label text-muted">Address</label><div class="form-control bg-light">{{ tenant.address|default:"—" }}{% if tenant.city %}, {{ tenant.city }}{% endif %}</div></div>
+                    </div>
+                    <div class="alert alert-info mt-4 mb-0 small">To change registered firm details or DL information, use the authorised Tenant Management settings.</div>
+                </section>
+                <section class="tab-pane fade" id="bankDetails">
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+                        <div class="alert alert-primary small"><i class="bi bi-info-circle me-1"></i>These details will be printed on sales bills. A dynamic UPI payment QR will be generated for each invoice when a valid UPI ID is saved.</div>
+                        <div class="row g-3">
+                            <div class="col-md-6"><label class="form-label">Account Holder / Firm Name</label><input class="form-control" name="bank_account_name" maxlength="150" value="{{ tenant.bank_account_name }}" placeholder="Account holder name"></div>
+                            <div class="col-md-6"><label class="form-label">Bank Name</label><input class="form-control" name="bank_name" maxlength="150" value="{{ tenant.bank_name }}" placeholder="Bank name"></div>
+                            <div class="col-md-6"><label class="form-label">Bank Account Number</label><input class="form-control" name="bank_account_number" inputmode="numeric" maxlength="40" value="{{ tenant.bank_account_number }}" placeholder="Account number"></div>
+                            <div class="col-md-6"><label class="form-label">IFSC Code</label><input class="form-control text-uppercase" name="bank_ifsc" maxlength="11" value="{{ tenant.bank_ifsc }}" placeholder="e.g. HDFC0001234"></div>
+                            <div class="col-md-6"><label class="form-label">Branch</label><input class="form-control" name="bank_branch" maxlength="150" value="{{ tenant.bank_branch }}" placeholder="Branch name"></div>
+                            <div class="col-md-6"><label class="form-label">UPI ID (GPay / PhonePe / BHIM)</label><input class="form-control" name="upi_id" maxlength="100" value="{{ tenant.upi_id }}" placeholder="firm@bank"></div>
+                        </div>
+                        <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary rounded-pill px-4" type="submit"><i class="bi bi-check-circle me-1"></i> Save Payment Details</button></div>
+                    </form>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

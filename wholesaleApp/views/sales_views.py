@@ -764,16 +764,26 @@ def invoice_print(request, pk):
         qr_items_list.append(f"{det['product_name']} x {det['qty']}")
     qr_items_str = ', '.join(qr_items_list)
     
+    # UPI payment QR: scanning in GPay / PhonePe / BHIM opens a payment intent
+    # with this invoice's exact payable amount. Fall back to invoice-info QR if no UPI ID exists.
     qr_data = (
         f"Invoice: {invoice.invoice_number}\n"
         f"Date: {invoice.invoice_date.strftime('%d-%m-%Y')}\n"
     )
     if customer:
         qr_data += f"Customer: {customer.name}\n"
-    qr_data += (
-        f"Items: {qr_items_str}\n"
-        f"Total: Rs.{invoice.net_amount}"
-    )
+    qr_data += f"Items: {qr_items_str}\nTotal: Rs.{invoice.net_amount}"
+
+    upi_payment_enabled = bool(print_tenant and print_tenant.upi_id)
+    if upi_payment_enabled:
+        from urllib.parse import quote
+        payee_name = print_tenant.bank_account_name or print_tenant.company_name
+        qr_data = (
+            "upi://pay?pa=" + quote(print_tenant.upi_id, safe='@._-') +
+            "&pn=" + quote(payee_name, safe='') +
+            "&am=" + quote(f"{invoice.net_amount:.2f}", safe='') +
+            "&cu=INR&tn=" + quote(f"Invoice {invoice.invoice_number}", safe='')
+        )
     
     context = {
         'invoice': invoice,
@@ -796,6 +806,7 @@ def invoice_print(request, pk):
         'pending_bills': pending_bills,
         # QR Code
         'qr_data': qr_data,
+        'upi_payment_enabled': upi_payment_enabled,
     }
     return render(request, 'sale/invoice_print.html', context)
 
