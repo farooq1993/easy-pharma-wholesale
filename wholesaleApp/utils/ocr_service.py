@@ -1,34 +1,25 @@
 import base64
 import json
 import mimetypes
-import os
-from pathlib import Path
 import re
 import time
+import logging
 
 import requests
-from dotenv import load_dotenv
 from django.conf import settings
-
-
-load_dotenv()
+from pathlib import Path
 
 ALLOWED_MIME_TYPES = {
     "image/jpeg", "image/png", "image/webp", "application/pdf",
 }
-# Project root: D:\easy-pharma-wholesale
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def extract_purchase_bill_data(uploaded_file):
     """Extract supplier, invoice, tax summary and item rows using Google Gemini."""
-    api_key = (
-        getattr(settings, "GEMINI_API_KEY", "")
-        or getattr(settings, "GOOGLE_API_KEY", "")
-    ).strip()
+    api_key = (getattr(settings, 'GEMINI_KEY', '') or getattr(settings, 'GEMINI_API_KEY', '')).strip()
 
     if not api_key:
-        raise ValueError("GEMINI_API_KEY is not configured.")
+        raise ValueError("KEY is not configured.")
 
     file_name = getattr(uploaded_file, "name", "purchase-bill")
     mime_type = (
@@ -53,8 +44,23 @@ You are an expert Indian pharmacy wholesale purchase-invoice extraction system.
 Read the entire supplied invoice image/PDF carefully. Return only valid JSON.
 Never invent, estimate, infer or fill missing values. Use null when unreadable or absent.
 Keep every product row aligned horizontally: product, packing, HSN, MRP, batch,
-expiry, quantity, free quantity, PTR, PTS, discount, GST rate, GST amount,
-net rate and line amount must belong to the same printed row.
+expiry, quantity, free quantity, PTR, PTS, purchase rate, discount, GST rate,
+GST amount, net rate and line amount must belong to the same printed row.
+IMPORTANT RATE EXTRACTION:
+- Read the actual numeric value printed in columns labelled "Pur Rate",
+  "Purchase Rate", "Purchase Price" or "Rate" into purchase_rate.
+- If the invoice has a PTR column, copy that exact value into ptr.
+- If the invoice has a PTS column, copy that exact value into pts AND use
+  that same PTS value as purchase_rate for this wholesale purchase entry.
+- PTS has priority over PTR when setting purchase_rate. Never map PTR into
+  purchase_rate when a PTS value is present.
+- If there is no PTS column, use an explicitly labelled Pur Rate / Purchase
+  Rate / Purchase Price column as purchase_rate. If neither exists, use a
+  generic Rate column only when its meaning is clearly the buyer's purchase
+  rate. Keep PTR separately in ptr.
+- If a separate Net Rate is printed, copy it into net_rate separately.
+- Never use MRP as purchase_rate and never calculate purchase_rate from MRP.
+- Extract all printed numeric values independently and preserve decimals exactly.
 Extract:
 supplier_name, supplier_address, supplier_gstin, supplier_phone,
 party_name (buyer/customer), party_address, party_gstin,
@@ -94,38 +100,82 @@ Schema:
                 }},
             ],
         }],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "maxOutputTokens": 4096},
     }
 
     last_error = "Gemini did not return a response."
-    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_name}:generateContent?key={api_key}"
-        )
-        for attempt in range(2):
-            try:
-                response = requests.post(
-                    url, headers={"Content-Type": "application/json"},
-                    json=payload, timeout=60,
-                )
-                if response.status_code == 200:
-                    parts = response.json()["candidates"][0]["content"]["parts"]
-                    raw_text = next((p.get("text", "") for p in parts if p.get("text")), "")
-                    cleaned = raw_text.strip()
-                    fenced = re.search(r"\`\`\`(?:json)?\s*(.*?)\s*\`\`\`", cleaned, re.S)
-                    if fenced:
-                        cleaned = fenced.group(1)
-                    data = json.loads(cleaned)
-                    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-                        raise ValueError("Gemini returned an invalid invoice structure.")
-                    return data
-                last_error = f"Gemini returned HTTP {response.status_code}."
-                if response.status_code not in (429, 503) or attempt:
-                    break
-                time.sleep(1)
-            except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError, ValueError) as exc:
-                last_error = str(exc)
-                if attempt:
-                    break
-    raise RuntimeError(f"Could not read this bill with Gemini: {last_error}")
+    # Try the fast extraction model first, then a stronger Flash fallback
+    # when Google reports temporary capacity pressure or the model is unavailable.
+    model_names = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    started_at = time.perf_counter()
+
+    with requests.Session() as session:
+        for model_index, model_name in enumerate(model_names):
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_name}:generateContent"
+            )
+            # Retry transient capacity/network errors with bounded exponential
+            # backoff. If this model remains overloaded, continue to fallback.
+            for attempt in range(3):
+                try:
+                    response = session.post(
+                        url,
+                        headers={
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": api_key,
+                        },
+                        json=payload,
+                        timeout=(10, 60),
+                    )
+
+                    if response.status_code == 200:
+                        parts = response.json()["candidates"][0]["content"]["parts"]
+                        raw_text = next((p.get("text", "") for p in parts if p.get("text")), "")
+                        cleaned = raw_text.strip()
+                        if not cleaned:
+                            finish_reason = response.json().get('candidates', [{}])[0].get('finishReason', 'unknown')
+                            raise ValueError(f'Gemini returned empty text (finish reason: {finish_reason}). Try a clearer or smaller invoice image.')
+                        fenced = re.search(r'```(?:json)?\s*(.*?)\s*```', cleaned, re.S)
+                        if fenced:
+                            cleaned = fenced.group(1).strip()
+                        try:
+                            data = json.loads(cleaned)
+                        except json.JSONDecodeError as exc:
+                            raise ValueError('returned invalid invoice JSON. Please retry with a clearer invoice image.') from exc
+                        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                            raise ValueError("returned an invalid invoice structure.")
+                        elapsed = time.perf_counter() - started_at
+                        return data
+
+                    try:
+                        error_data = response.json()
+                        error_message = error_data.get("error", {}).get(
+                            "message", response.text[:400]
+                        )
+                    except ValueError:
+                        error_message = response.text[:400]
+                    last_error = f"{model_name} returned HTTP {response.status_code}: {error_message}"
+
+                    # A model-not-found response can fall through to the
+                    # larger Flash model. Capacity/rate-limit errors should
+                    # not trigger a second model request.
+                    if response.status_code == 404:
+                        break
+                    if response.status_code in (408, 429, 500, 502, 503, 504):
+                        if attempt < 2:
+                            time.sleep(1.5 * (2 ** attempt))
+                            continue
+                        # Capacity errors on the primary model should try fallback.
+                        if model_index < len(model_names) - 1:
+                            break
+                    raise RuntimeError(last_error)
+
+                except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
+                    last_error = str(exc)
+                    if attempt == 0:
+                        time.sleep(1)
+                        continue
+                    raise RuntimeError(f"Could not read this bill with Gemini: {last_error}") from exc
+
+    raise RuntimeError(f"Could not read this bill : {last_error}")

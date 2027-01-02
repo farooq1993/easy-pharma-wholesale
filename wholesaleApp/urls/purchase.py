@@ -2,6 +2,8 @@ from django.urls import path
 from wholesaleApp.views.purchase_views import (
     po_list,
     po_create,
+    po_receive,
+    po_mark_sent,
     po_email_send,
     purchase_entry_list,
     purchase_entry_create,
@@ -10,6 +12,7 @@ from wholesaleApp.views.purchase_views import (
     purchase_entry_print,
     purchase_bill_attachment,
     get_product_details,
+    po_last_purchase_rate,
     supplier_payment_list,
     supplier_payment_create,
     supplier_payment_delete,
@@ -26,6 +29,8 @@ urlpatterns = [
     # Purchase Orders
     path('purchase/order/list/', po_list, name='po_list'),
     path('purchase/order/create/', po_create, name='po_create'),
+    path('purchase/order/<int:pk>/receive/', po_receive, name='po_receive'),
+    path('purchase/order/<int:pk>/mark-sent/', po_mark_sent, name='po_mark_sent'),
     path('purchase/order/<int:pk>/email/', po_email_send, name='po_email_send'),
 
     # Purchase Entries
@@ -50,6 +55,7 @@ urlpatterns = [
     path('purchase/return/<int:pk>/delete/', purchase_return_delete, name='purchase_return_delete'),
 
     # API endpoints
+    path('api/purchase-order/last-purchase-rate/', po_last_purchase_rate, name='po_last_purchase_rate'),
     path('api/product/<int:pk>/details/', get_product_details, name='api_product_details'),
     path('api/purchase/scan-bill/', scan_purchase_bill, name='scan_purchase_bill'),
     path('api/purchase/check-invoice-number/', check_purchase_invoice_number, name='check_purchase_invoice_number'),

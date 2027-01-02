@@ -34,6 +34,7 @@ class PurchaseOrder(TenantModel):
     STATUS_CHOICES = (
         ('Draft', 'Draft'),
         ('Sent', 'Sent'),
+        ('Partially Received', 'Partially Received'),
         ('Completed', 'Completed'),
         ('Cancelled', 'Cancelled'),
     )
@@ -67,6 +68,12 @@ class PurchaseOrderItem(TenantModel):
     def save(self, *args, **kwargs):
         self.total_amount = self.quantity * self.expected_rate
         super().save(*args, **kwargs)
+
+    received_quantity = models.PositiveIntegerField(default=0, verbose_name="Received Qty (Packs)")
+
+    @property
+    def pending_quantity(self):
+        return max(0, self.quantity - self.received_quantity)
 
     def __str__(self):
         return f"{self.product.name} ({self.quantity} packs)"
@@ -186,3 +193,33 @@ class PurchaseReturnItem(TenantModel):
     def __str__(self):
         return f"{self.product.name} - Qty: {self.quantity}"
 
+
+
+# ==================== PURCHASE ORDER RECEIVING ====================
+class PurchaseOrderReceipt(TenantModel):
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name='receipts')
+    receipt_number = models.CharField(max_length=50)
+    received_date = models.DateField()
+    supplier_reference = models.CharField(max_length=100, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ['-received_date', '-id']
+        unique_together = ('tenant', 'receipt_number')
+
+    def __str__(self):
+        return f"{self.receipt_number} - {self.purchase_order.po_number}"
+
+
+class PurchaseOrderReceiptItem(TenantModel):
+    receipt = models.ForeignKey(PurchaseOrderReceipt, on_delete=models.CASCADE, related_name='items')
+    purchase_order_item = models.ForeignKey(PurchaseOrderItem, on_delete=models.PROTECT, related_name='receipt_items')
+    received_quantity = models.PositiveIntegerField()
+
+    class Meta:
+        unique_together = ('receipt', 'purchase_order_item')
+
+    def __str__(self):
+        return f"{self.purchase_order_item.product.name}: {self.received_quantity}"

@@ -418,21 +418,6 @@ def validate_purchase_return(post):
                  f"(Batch: {batch.batch_number}). Stock is only {batch.quantity.normalize():f}.")
 
 
-def validate_purchase_order(post):
-    record_id(post.get('supplier'), "supplier")
-    date_value(post.get('po_date'), "PO date")
-    if not (post.get('po_number') or '').strip():
-        fail("PO number is required.")
-    product_ids = post.getlist('product[]')
-    quantities = post.getlist('quantity[]')
-    rates = post.getlist('expected_rate[]')
-    _same_length(product_ids, quantities, rates)
-    for row in range(len(product_ids)):
-        record_id(product_ids[row], "product")
-        number(quantities[row], f"Line {row + 1} quantity", positive=True, whole=True)
-        number(rates[row], f"Line {row + 1} expected rate")
-
-
 def validate_batch_update(data, batch):
     """Check the JSON payload of the batch edit API."""
     prices = {'mrp': batch.mrp, 'purchase_rate': batch.purchase_rate, 'sale_rate': batch.sale_rate,

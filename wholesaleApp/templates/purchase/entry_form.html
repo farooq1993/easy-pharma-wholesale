@@ -253,7 +253,7 @@
                             </div>
                             <div style="min-width: 80px; flex: 0.8;">
                                 <label class="form-label text-muted small fw-bold mb-1" style="font-size: 0.75rem;">EXPIRY</label>
-                                <input type="text" id="entryExpiry" class="form-control billing-input text-center fw-semibold" placeholder="MM/YY" oninput="formatExpiryMask(this)">
+                                <input type="text" id="entryExpiry" class="form-control billing-input text-center fw-semibold" placeholder="MM/YYYY" oninput="formatExpiryMask(this)">
                             </div>
                             <div style="min-width: 142px; flex: 1.15;">
                                 <label class="form-label text-muted small fw-bold mb-1" style="font-size: 0.72rem;">UNIT / QTY</label>
@@ -750,18 +750,18 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     </div>
                 </div>
 
-                                <!-- Selling price helper: gross margin formula -->
+                                <!-- Selling price helper: MRP-based retailer margin -->
                 <div class="card border-0 shadow-sm rounded-3 bg-white p-3 mb-3">
-                    <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-calculator text-primary fs-5"></i><div class="fw-bold text-dark">Selling Rate Calculator</div></div>
-                    <p class="small text-muted mb-2">Formula: Selling Rate = Effective Cost ÷ (1 − Target Margin% ÷ 100).</p>
+                    <div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-calculator text-primary fs-5"></i><div class="fw-bold text-dark">MRP-Based Selling Rate Calculator</div></div>
+                    <p class="small text-muted mb-2">Formula: Selling Rate = MRP × (1 − Retailer Margin% ÷ 100). Purchase cost is used separately to show your profit.</p>
                     <div class="row g-2 align-items-end">
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate A Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginA" min="0" max="99.99" step="0.1" value="15"></div>
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate B Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginB" min="0" max="99.99" step="0.1" value="8"></div>
-                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate C Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginC" min="0" max="99.99" step="0.1" value="10"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate A Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginA" min="0" max="99.99" step="0.1" value="15"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate B Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginB" min="0" max="99.99" step="0.1" value="8"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Rate C Retailer Margin %</label><input type="number" class="form-control form-control-sm" id="targetMarginC" min="0" max="99.99" step="0.1" value="10"></div>
                         <div class="col-6 col-md-3"><button type="button" class="btn btn-primary btn-sm w-100" onclick="calculateSuggestedSellingRates()">Calculate Rates</button></div>
                     </div>
-                    <div id="suggestedRateResult" class="small text-primary fw-semibold mt-2" aria-live="polite">Enter target margins and calculate suggested selling rates.</div>
-                    <div class="small text-muted mt-1">You can adjust suggested rates manually. Review MRP and your pricing policy before applying.</div>
+                    <div id="suggestedRateResult" class="small text-primary fw-semibold mt-2" aria-live="polite">Enter retailer margins and calculate selling rates from MRP.</div>
+                    <div class="small text-muted mt-1">Rate A/B/C are calculated from MRP. Your purchase cost and profit are shown separately above.</div>
                 </div>
 
                 <!-- Last Purchase Benchmark Card -->
@@ -1287,7 +1287,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         const expiryMask = document.getElementById("entryExpiry").value.trim();
         const expiryReal = resolveExpiryDate(expiryMask);
         if (!expiryMask || !expiryReal) {
-            showToast("Valid Expiry Date (MM/YY format, e.g. 12/28) is required.", "warning");
+            showToast("Valid expiry date (MM/YYYY, e.g. 12/2028; MM/YY is also accepted) is required.", "warning");
             document.getElementById("entryExpiry").focus();
             return;
         }
@@ -1467,6 +1467,21 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalcEntryBar();
         recalculateOrderSummary();
 
+        // Block expired batches at final confirmation too (manual entry and AI scan).
+        const expiryInputs = document.querySelectorAll('#invoiceTable input[name="expiry_date[]"]');
+        for (const hiddenExpiry of expiryInputs) {
+            const isoValue = (hiddenExpiry.value || '').trim();
+            if (!isoValue) {
+                showToast('Expiry date is required for every product.', 'danger');
+                return;
+            }
+            const dateParts = isoValue.split('-').map(Number);
+            if (dateParts.length !== 3 || isExpiredExpiry(String(dateParts[1]).padStart(2, '0') + '/' + String(dateParts[0]))) {
+                showToast('Expired product batch detected. Please correct its expiry date before saving.', 'danger');
+                return;
+            }
+        }
+
         const rows = document.querySelectorAll("#invoiceTable tbody tr");
         if (rows.length === 0) {
             document.getElementById("emptyTableMessage").classList.remove("d-none");
@@ -1544,6 +1559,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
 
         const rawGrandTotal = effectiveTaxable + adjustedGstTotal;
+        // Automatically round the payable purchase total to the nearest rupee.
         const roundedGrandTotal = Math.round(rawGrandTotal);
         const roundOff = roundedGrandTotal - rawGrandTotal;
         const totalDiscCombined = itemDiscountTotal + billDiscAmt;
@@ -1599,29 +1615,60 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateOrderSummary();
     }
 
-    function formatExpiryMask(input) {
-        let val = input.value.replace(/\D/g, '');
-        if (val.length > 4) val = val.substring(0, 4);
-        if (val.length > 2) {
-            input.value = val.substring(0, 2) + '/' + val.substring(2);
+    function parseExpiryMonthYear(expiryText) {
+        const value = String(expiryText || '').trim();
+        if (!value) return null;
+        let month, year;
+        const iso = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (iso) {
+            year = Number(iso[1]);
+            month = Number(iso[2]);
         } else {
-            input.value = val;
+            const digits = value.replace(/\D/g, '');
+            if (digits.length !== 4 && digits.length !== 6) return null;
+            month = Number(digits.slice(0, 2));
+            year = digits.length === 4 ? 2000 + Number(digits.slice(2, 4)) : Number(digits.slice(2, 6));
+        }
+        if (!Number.isInteger(month) || month < 1 || month > 12 ||
+            !Number.isInteger(year) || year < 2000 || year > 2099) return null;
+        return { month, year };
+    }
+
+    function isExpiredExpiry(expiryText) {
+        const parsed = parseExpiryMonthYear(expiryText);
+        if (!parsed) return false;
+        const now = new Date();
+        return parsed.year < now.getFullYear() ||
+            (parsed.year === now.getFullYear() && parsed.month < now.getMonth() + 1);
+    }
+
+    function formatExpiryMask(input) {
+        const digits = String(input.value || '').replace(/\D/g, '').slice(0, 6);
+        input.value = digits.length > 2 ? digits.slice(0, 2) + '/' + digits.slice(2) : digits;
+        if (digits.length === 4 || digits.length === 6) {
+            const expiryValue = input.value;
+            if (isExpiredExpiry(expiryValue)) {
+                input.classList.add('is-invalid', 'border-danger');
+                if (input.dataset.expiryToastValue !== expiryValue) {
+                    input.dataset.expiryToastValue = expiryValue;
+                    showToast('This product batch is already expired. Enter a current or future expiry (MM/YY).', 'danger');
+                }
+            } else {
+                input.classList.remove('is-invalid', 'border-danger');
+                input.dataset.expiryToastValue = '';
+            }
+        } else {
+            input.classList.remove('is-invalid', 'border-danger');
+            input.dataset.expiryToastValue = '';
         }
     }
 
-    function resolveExpiryDate(mmyyText) {
-        if (!mmyyText) return null;
-        const clean = mmyyText.replace(/\D/g, '');
-        if (clean.length !== 4) return null;
-        const month = parseInt(clean.substring(0, 2), 10);
-        const yearShort = parseInt(clean.substring(2, 4), 10);
-        if (isNaN(month) || isNaN(yearShort) || month < 1 || month > 12) return null;
-        const year = 2000 + yearShort; 
-        const date = new Date(year, month, 0); 
-        const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const dd = String(date.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
+    function resolveExpiryDate(expiryText) {
+        const parsed = parseExpiryMonthYear(expiryText);
+        if (!parsed) return null;
+        const lastDay = new Date(parsed.year, parsed.month, 0).getDate();
+        return parsed.year + '-' + String(parsed.month).padStart(2, '0') + '-' +
+            String(lastDay).padStart(2, '0');
     }
 
     // Auto convert typed text to uppercase across all text inputs
@@ -1642,6 +1689,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     // Duplicate Invoice Validation Logic
     let isDuplicateInvoice = false;
     let invoiceCheckTimer = null;
+    let invoiceCheckSequence = 0;
 
     function checkDuplicateInvoiceNumber() {
         const invInput = document.getElementById("invoiceNumber");
@@ -1659,11 +1707,17 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             return;
         }
 
+        const requestSequence = ++invoiceCheckSequence;
         fetch(`/api/purchase/check-invoice-number/?invoice_number=${encodeURIComponent(val)}`)
             .then(res => res.json())
             .then(data => {
+                // Ignore stale responses if the user has already changed the invoice number.
+                if (requestSequence !== invoiceCheckSequence ||
+                    val !== (invInput.value || '').trim()) return;
+
                 if (data.exists) {
                     isDuplicateInvoice = true;
+                    showToast(`Duplicate invoice number: ${data.invoice_number} is already saved.`, "danger");
                     invInput.classList.add("is-invalid", "border-danger");
                     invInput.classList.remove("is-valid");
                     alertBox.className = "mt-1 small p-2 rounded-3 bg-danger-subtle text-danger border border-danger fw-semibold animate__animated animate__shakeX";
@@ -1769,31 +1823,36 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     let modalHistoryRates = null;
 
     function calculateSuggestedSellingRates() {
-        const displayedCost = parseFloat(document.getElementById("modalEffectiveCostDisp")?.textContent) || 0;
-        const prodId = document.getElementById("entryProdId")?.value || "";
-        const product = productCatalog[prodId] || {};
-        const purchaseUnit = document.getElementById("entryPurchaseUnit")?.value || "STRIP";
-        const freeUnit = document.getElementById("entryFreeUnit")?.value || purchaseUnit;
-        const stripsPerBox = Math.max(1, parseInt(product.stripsPerBox, 10) || 1);
-        const paidQty = parseFloat(document.getElementById("entryQty")?.value) || 0;
-        const freeQty = parseFloat(document.getElementById("entryFree")?.value) || 0;
-        const purchaseFactor = purchaseUnit === "BOX" ? stripsPerBox : 1;
-        const freeFactor = freeUnit === "BOX" ? stripsPerBox : 1;
-        const baseStockQty = paidQty * purchaseFactor + freeQty * freeFactor;
-        const enteredPurchaseRate = parseFloat(document.getElementById("entryPrate")?.value) || 0;
-        const discountPct = parseFloat(document.getElementById("entryDiscPct")?.value) || 0;
-        const effectiveCost = displayedCost > 0 ? displayedCost :
-            (baseStockQty > 0 ? (paidQty * enteredPurchaseRate * (1 - discountPct / 100)) / baseStockQty : 0);
-        if (effectiveCost <= 0) { showToast("Enter purchase rate, quantity and free quantity first.", "warning"); return; }
-        const getRate = id => { const margin = parseFloat(document.getElementById(id)?.value); if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null; return effectiveCost / (1 - margin / 100); };
-        const a = getRate("targetMarginA"), b = getRate("targetMarginB"), c = getRate("targetMarginC");
-        if ([a,b,c].some(value => value === null)) { showToast("Target margin must be between 0 and 99.9%.", "warning"); return; }
+        const mrp = parseFloat(document.getElementById("modalMrp")?.value) || 0;
+        if (mrp <= 0) {
+            showToast("Enter a valid MRP first. Selling rates are calculated from MRP.", "warning");
+            document.getElementById("modalMrp")?.focus();
+            return;
+        }
+
+        // Rate A/B/C are retailer/distributor selling prices derived from MRP.
+        // Purchase cost is intentionally NOT the selling-rate calculation base.
+        const getRate = id => {
+            const margin = parseFloat(document.getElementById(id)?.value);
+            if (!Number.isFinite(margin) || margin < 0 || margin >= 100) return null;
+            return mrp * (1 - margin / 100);
+        };
+        const a = getRate("targetMarginA");
+        const b = getRate("targetMarginB");
+        const c = getRate("targetMarginC");
+        if ([a, b, c].some(value => value === null)) {
+            showToast("Retailer margin must be between 0 and 99.9%.", "warning");
+            return;
+        }
+
         document.getElementById("modalRateA").value = a.toFixed(2);
         document.getElementById("modalRateB").value = b.toFixed(2);
         document.getElementById("modalRateC").value = c.toFixed(2);
-        const mrp = parseFloat(document.getElementById("modalMrp").value) || 0;
-        const warning = mrp > 0 && a > mrp ? " Rate A is above MRP; please review." : "";
-        document.getElementById("suggestedRateResult").textContent = "Suggested: A ₹" + a.toFixed(2) + " | B ₹" + b.toFixed(2) + " | C ₹" + c.toFixed(2) + "." + warning;
+        document.getElementById("suggestedRateResult").textContent =
+            "MRP ₹" + mrp.toFixed(2) +
+            " → Rate A ₹" + a.toFixed(2) +
+            " | Rate B ₹" + b.toFixed(2) +
+            " | Rate C ₹" + c.toFixed(2) + ".";
         calcModalMargins();
     }
     function openBatchPricingModal() {
@@ -2309,8 +2368,9 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         });
     });
 
-    function openProductModal(targetProdId) {
-        const prodId = targetProdId || document.getElementById("entryProdId").value;
+    function openProductModal(targetProdId, forceCreate = false) {
+        const selectedProductId = document.getElementById("entryProdId").value;
+        const prodId = forceCreate ? '' : (targetProdId || selectedProductId);
         const modalTitle = document.getElementById('productModalTitle');
         const submitBtn = document.getElementById('productModalSubmitBtn');
         const editIdInput = document.getElementById('editProdId');
@@ -2357,8 +2417,22 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             }
         }
 
+        const modalElement = document.getElementById('addProductModal');
+        // Bootstrap does not reliably support nested modals. The Product Master
+        // modal is rendered inside the AI scan modal, so move it to body before
+        // opening; this keeps the AI preview modal mounted and visible behind it.
+        if (modalElement && modalElement.parentElement !== document.body) {
+            document.body.appendChild(modalElement);
+        }
         const modal = getBSModal('addProductModal');
-        if (modal) modal.show();
+        if (modal) {
+            modal.show();
+        } else if (modalElement && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        } else {
+            console.error('Product modal could not be initialized: Bootstrap Modal is unavailable.');
+            showToast('Product form could not open. Refresh the page and try again.', 'error');
+        }
     }
 
     // Quick Add / Edit Product AJAX
@@ -2393,6 +2467,13 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         .then(data => {
             if (data.status === "success") {
                 const prodId = String(data.id);
+                if (activeMissingScannedIndex !== null && scannedItemRows[activeMissingScannedIndex]) {
+                    const scanned = scannedItemRows[activeMissingScannedIndex];
+                    scanned.product_id = data.id;
+                    scanned.is_missing_master = false;
+                    scanned.product_name = data.name;
+                    scanned.pack_size = data.pack_size || scanned.pack_size;
+                }
                 productCatalog[prodId] = {
                     name: data.name,
                     pack: data.pack_size,
@@ -2422,6 +2503,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     if (bsModal) bsModal.hide();
                 }
                 showToast(`Product "${data.name}" ${editId ? 'updated' : 'added'} successfully!`, "success");
+                if (activeMissingScannedIndex !== null) {
+                    activeMissingScannedIndex = null;
+                    renderMissingScannedProducts();
+                    renderScannedPreviewTable();
+                    return;
+                }
                 document.getElementById("entryBatch").focus();
             } else {
                 showToast(data.message || "Error saving product.", "danger");
@@ -2489,6 +2576,20 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
     }
 
+    // Copy the photo captured by the device camera into the same input used by AI scanning.
+    document.getElementById('scanCameraInput')?.addEventListener('change', function () {
+        if (!this.files || !this.files.length) return;
+        const fileInput = document.getElementById('scanFileInput');
+        const transfer = new DataTransfer();
+        transfer.items.add(this.files[0]);
+        fileInput.files = transfer.files;
+        document.getElementById('scanSelectedFileName').textContent = 'Camera photo selected: ' + this.files[0].name;
+    });
+    document.getElementById('scanFileInput')?.addEventListener('change', function () {
+        const file = this.files && this.files[0];
+        document.getElementById('scanSelectedFileName').textContent = file ? 'Selected: ' + file.name : '';
+    });
+
     function processBillScan() {
         const fileInput = document.getElementById('scanFileInput');
         const formData = new FormData();
@@ -2543,16 +2644,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                 if (dueEl) dueEl.value = data.due_date || '';
                 if (payModeEl) payModeEl.value = data.payment_mode || '';
 
-                // Show Missing Master Alert if any items were not matched
-                const missingAlert = document.getElementById('previewMissingAlert');
-                const missingCountSpan = document.getElementById('previewMissingCount');
-                if (data.missing_count && data.missing_count > 0) {
-                    if (missingCountSpan) missingCountSpan.textContent = data.missing_count;
-                    if (missingAlert) missingAlert.classList.remove('d-none');
-                } else if (missingAlert) {
-                    missingAlert.classList.add('d-none');
-                }
-
+                renderMissingScannedProducts();
                 renderScannedPreviewTable();
                 setScanStep(2);
                 showToast(`Bill scanned! Found ${scannedItemRows.length} items. Review and confirm below.`, "success");
@@ -2567,31 +2659,89 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         });
     }
 
+    let activeMissingScannedIndex = null;
+
+    function renderMissingScannedProducts() {
+        const alert = document.getElementById('previewMissingAlert');
+        const count = document.getElementById('previewMissingCount');
+        const list = document.getElementById('previewMissingProducts');
+        const missing = scannedItemRows
+            .map((item, index) => ({ item, index }))
+            .filter(entry => !entry.item.product_id || entry.item.is_missing_master);
+        if (count) count.textContent = missing.length;
+        if (!list || !alert) return;
+        list.innerHTML = '';
+        missing.forEach(({ item, index }) => {
+            const row = document.createElement('div');
+            row.className = 'd-flex align-items-center justify-content-between gap-2 bg-white border rounded-2 px-3 py-2';
+            const details = document.createElement('div');
+            details.className = 'text-dark';
+            const name = document.createElement('div');
+            name.className = 'fw-semibold';
+            name.textContent = item.product_name || 'Unnamed invoice item';
+            const pack = document.createElement('div');
+            pack.className = 'text-muted';
+            pack.textContent = item.pack_size ? 'Pack: ' + item.pack_size : 'Packing not detected';
+            details.append(name, pack);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-warning text-dark fw-semibold text-nowrap';
+            button.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Quick Add';
+            button.addEventListener('click', () => openMissingScannedProductModal(index));
+            row.append(details, button);
+            list.appendChild(row);
+        });
+        alert.classList.toggle('d-none', missing.length === 0);
+    }
+
+    function openMissingScannedProductModal(index) {
+        const item = scannedItemRows[index];
+        if (!item) return;
+        activeMissingScannedIndex = index;
+        // Missing invoice items must always open the create form, never edit the currently selected product.
+        document.getElementById('entryProdId').value = '';
+        openProductModal(null, true);
+        document.getElementById('prodName').value = item.product_name || '';
+        document.getElementById('prodPack').value = item.pack_size || '';
+        const hsn = document.getElementById('prodHsn');
+        if (hsn) hsn.value = item.hsn_code || '';
+    }
+
     function renderScannedPreviewTable() {
         const tbody = document.getElementById('scannedItemsTableBody');
         const itemCountEl = document.getElementById('previewItemCount');
-        if (itemCountEl) itemCountEl.textContent = scannedItemRows.length;
+        const matchedItems = scannedItemRows
+            .map((item, index) => ({ item, index }))
+            .filter(entry => !!entry.item.product_id && !entry.item.is_missing_master);
+        if (itemCountEl) itemCountEl.textContent = matchedItems.length;
         if (!tbody) return;
 
         tbody.innerHTML = '';
-
-        if (scannedItemRows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="11" class="text-muted py-4 text-center">No items in preview list.</td></tr>`;
+        if (matchedItems.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="11" class="text-muted py-4 text-center">No matched products extracted yet. Add missing products from Product Master above.</td></tr>`;
             recalculateScannedTableTotals();
             return;
         }
 
-        scannedItemRows.forEach((item, idx) => {
+        matchedItems.forEach(({ item, index: idx }, displayIndex) => {
             const qty = parseInt(item.quantity) || 0;
             const freeQty = parseInt(item.free_quantity) || 0;
             const prate = parseFloat(item.purchase_rate) || 0;
             const mrp = parseFloat(item.mrp) || 0;
             const gst = parseFloat(item.gst_rate) || 0;
-            const lineTotal = (qty * prate) * (1 + gst / 100);
+            const discountPct = parseFloat(item.discount_percent) || 0;
+            const pricingCost = prate * (1 - discountPct / 100);
+            // Use invoice PTR for retailer pricing when present; otherwise
+            // suggest PTR from MRP with a configurable 20% retailer margin.
+            const suggestedRetailRate = Number((Number(item.ptr) > 0
+                ? Number(item.ptr)
+                : (mrp > 0 ? mrp * 0.80 : pricingCost * 1.20)).toFixed(2));
+            const suggestedWholesaleRate = Number((pricingCost * 1.10).toFixed(2));
+            const lineTotal = (qty * prate) * (1 - discountPct / 100) * (1 + gst / 100);
 
             tbody.insertAdjacentHTML('beforeend', `
                 <tr id="previewRow-${idx}">
-                    <td class="text-muted font-monospace align-middle">${idx + 1}</td>
+                    <td class="text-muted font-monospace align-middle">${displayIndex + 1}</td>
                     <td class="text-start">
                         <input type="text" class="form-control form-control-sm text-uppercase fw-semibold" id="scannedName-${idx}" value="${item.product_name || ''}">
                     </td>
@@ -2599,7 +2749,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                         <input type="text" class="form-control form-control-sm text-uppercase font-monospace text-center" id="scannedBatch-${idx}" value="${item.batch_number || ''}">
                     </td>
                     <td>
-                        <input type="text" class="form-control form-control-sm text-center" id="scannedExpiry-${idx}" value="${item.expiry_date || ''}" placeholder="MM/YY">
+                        <input type="text" class="form-control form-control-sm text-center" id="scannedExpiry-${idx}" value="${item.expiry_date || ''}" placeholder="MM/YYYY" oninput="formatExpiryMask(this)">
                     </td>
                     <td>
                         <input type="number" class="form-control form-control-sm text-center fw-bold" id="scannedQty-${idx}" value="${qty}" min="0" oninput="recalcScannedRowTotal(${idx})">
@@ -2616,6 +2766,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <td>
                         <input type="number" step="0.01" class="form-control form-control-sm text-center" id="scannedGst-${idx}" value="${gst.toFixed(1)}" oninput="recalcScannedRowTotal(${idx})">
                     </td>
+                    <td><input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" id="scannedSaleRate-${idx}" value="${suggestedRetailRate.toFixed(2)}" title="Retailer selling rate: purchase cost + 20%"></td>
+                    <td><input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" id="scannedWholesaleRate-${idx}" value="${suggestedWholesaleRate.toFixed(2)}" title="Wholesale selling rate: purchase cost + 10%"></td>
                     <td class="fw-bold text-dark align-middle" id="scannedTotal-${idx}">₹${lineTotal.toFixed(2)}</td>
                     <td class="align-middle">
                         <button type="button" class="btn btn-sm btn-outline-danger border-0 rounded-circle" onclick="deleteScannedRow(${idx})" title="Remove Item">
@@ -2629,40 +2781,39 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateScannedTableTotals();
     }
 
+function getScannedRowAmounts(item, idx) {
+        const read = (id, fallback) => {
+            const el = document.getElementById(id);
+            return el && el.value !== '' ? Number(el.value) : Number(fallback || 0);
+        };
+        const qty = read(`scannedQty-${idx}`, item.quantity);
+        const rate = read(`scannedPrate-${idx}`, item.purchase_rate);
+        const gstPct = read(`scannedGst-${idx}`, item.gst_rate);
+        const discountPct = Number(item.discount_percent || 0);
+        const gross = qty * rate;
+        const discount = gross * discountPct / 100;
+        const taxable = Math.max(0, gross - discount);
+        const gst = taxable * gstPct / 100;
+        return { qty, gross, discount, taxable, gst, total: taxable + gst };
+    }
+
     function recalcScannedRowTotal(idx) {
-        const qtyEl = document.getElementById(`scannedQty-${idx}`);
-        const prateEl = document.getElementById(`scannedPrate-${idx}`);
-        const gstEl = document.getElementById(`scannedGst-${idx}`);
-
-        const qty = qtyEl ? (parseInt(qtyEl.value) || 0) : 0;
-        const prate = prateEl ? (parseFloat(prateEl.value) || 0) : 0;
-        const gst = gstEl ? (parseFloat(gstEl.value) || 0) : 0;
-        const lineTotal = (qty * prate) * (1 + gst / 100);
-
+        const amounts = getScannedRowAmounts(scannedItemRows[idx] || {}, idx);
         const totalCell = document.getElementById(`scannedTotal-${idx}`);
-        if (totalCell) {
-            totalCell.textContent = `₹${lineTotal.toFixed(2)}`;
-        }
+        if (totalCell) totalCell.textContent = `₹${amounts.total.toFixed(2)}`;
         recalculateScannedTableTotals();
     }
 
     function recalculateScannedTableTotals() {
-        let totalQty = 0;
-        let totalNet = 0;
-
+        // The preview table contains only products already matched to Product Master.
+        // Missing-master rows stay in the warning list and must not inflate this subtotal.
+        let totalQty = 0, totalNet = 0;
         scannedItemRows.forEach((item, idx) => {
-            const qtyEl = document.getElementById(`scannedQty-${idx}`);
-            const prateEl = document.getElementById(`scannedPrate-${idx}`);
-            const gstEl = document.getElementById(`scannedGst-${idx}`);
-
-            const qty = qtyEl ? (parseInt(qtyEl.value) || 0) : (parseInt(item.quantity) || 0);
-            const prate = prateEl ? (parseFloat(prateEl.value) || 0) : (parseFloat(item.purchase_rate) || 0);
-            const gst = gstEl ? (parseFloat(gstEl.value) || 0) : (parseFloat(item.gst_rate) || 0);
-
-            totalQty += qty;
-            totalNet += (qty * prate) * (1 + gst / 100);
+            if (!item.product_id || item.is_missing_master) return;
+            const amounts = getScannedRowAmounts(item, idx);
+            totalQty += amounts.qty;
+            totalNet += amounts.total;
         });
-
         const qtySpan = document.getElementById('previewTotalQty');
         const netSpan = document.getElementById('previewTotalNet');
         if (qtySpan) qtySpan.textContent = totalQty;
@@ -2683,42 +2834,38 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
     function insertScannedRowToTable(item) {
         const pid = item.product_id;
-        if (!pid || !productCatalog[pid]) {
-            return false;
-        }
-
+        if (!pid || !productCatalog[pid]) return false;
         const prodName = item.product_name || productCatalog[pid].name || 'Matched product';
         const batch = item.batch_number || '';
         const expiryMask = item.expiry_date || '';
         const expiryReal = expiryMask ? resolveExpiryDate(expiryMask) : '';
-        const qty = item.quantity !== null && item.quantity !== undefined ? Math.max(0, parseInt(item.quantity) || 0) : 0;
-        const freeQty = item.free_quantity !== null && item.free_quantity !== undefined ? Math.max(0, parseInt(item.free_quantity) || 0) : 0;
-        const prate = item.purchase_rate !== null && item.purchase_rate !== undefined ? Math.max(0, parseFloat(item.purchase_rate) || 0) : 0;
-        const discPct = item.discount_percent !== null && item.discount_percent !== undefined ? (parseFloat(item.discount_percent) || 0) : 0;
-        const gstPct = item.gst_rate !== null && item.gst_rate !== undefined ? (parseFloat(item.gst_rate) || 0) : 0;
-        const mrp = item.mrp !== null && item.mrp !== undefined ? (parseFloat(item.mrp) || 0) : 0;
-        const wrate = item.wholesale_rate !== null && item.wholesale_rate !== undefined ? (parseFloat(item.wholesale_rate) || 0) : 0;
-        const srate = item.sale_rate !== null && item.sale_rate !== undefined ? (parseFloat(item.sale_rate) || 0) : 0;
-        const lineTotal = item.line_amount !== null && item.line_amount !== undefined
-            ? (parseFloat(item.line_amount) || 0)
-            : ((qty * prate) * (1 - discPct / 100) * (1 + gstPct / 100));
-
+        const qty = Math.max(0, parseInt(item.quantity, 10) || 0);
+        const freeQty = Math.max(0, parseInt(item.free_quantity, 10) || 0);
+        const prate = Math.max(0, Number(item.purchase_rate) || 0);
+        const discPct = Math.max(0, Number(item.discount_percent) || 0);
+        const gstPct = Math.max(0, Number(item.gst_rate) || 0);
+        const mrp = Math.max(0, Number(item.mrp) || 0);
+        const calculatedCost = prate * (1 - discPct / 100);
+        const wrate = Math.max(0, Number(item.wholesale_rate) || Number((calculatedCost * 1.10).toFixed(2)));
+        const srate = Math.max(0, Number(item.sale_rate) || Number((calculatedCost * 1.20).toFixed(2)));
+        const purchaseUnit = 'STRIP';
+        const freeUnit = 'STRIP';
+        const gross = qty * prate;
+        const discount = gross * discPct / 100;
+        const taxable = gross - discount;
+        const gstAmount = taxable * gstPct / 100;
+        const lineTotal = taxable + gstAmount;
         const rowId = itemRowCounter++;
         const tableBody = document.querySelector("#invoiceTable tbody");
         if (!tableBody) return false;
-
         const rowHTML = `
-            <tr id="item-row-${rowId}" data-taxable="${(qty * prate * (1 - discPct / 100)).toFixed(2)}" data-discount="${(qty * prate * discPct / 100).toFixed(2)}" data-gst="${(lineTotal - qty * prate * (1 - discPct / 100)).toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
+            <tr id="item-row-${rowId}" data-taxable="${gross.toFixed(2)}" data-discount="${discount.toFixed(2)}" data-gst="${gstAmount.toFixed(2)}" data-total="${lineTotal.toFixed(2)}" data-gstpct="${gstPct.toFixed(2)}">
                 <td class="text-start fw-bold">${prodName}<input type="hidden" name="product[]" value="${pid}"></td>
                 <td><code>${batch}</code><input type="hidden" name="batch_number[]" value="${batch}"></td>
                 <td>${expiryMask}<input type="hidden" name="expiry_date[]" value="${expiryReal || ''}"></td>
-                <td class="fw-bold">${qty} ${purchaseUnit}</td>
-                <td class="text-muted">+${freeQty}</td>
-                <td>${gstPct}%</td>
-                <td>₹${prate.toFixed(2)}</td>
-                <td>${discPct}%</td>
-                <td class="fw-semibold">₹${(qty * prate * (1 - discPct / 100)).toFixed(2)}</td>
-                <td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
+                <td class="fw-bold">${qty} ${purchaseUnit}</td><td class="text-muted">+${freeQty}</td>
+                <td>${gstPct}%</td><td>₹${prate.toFixed(2)}</td><td>${discPct}%</td>
+                <td class="fw-semibold">₹${taxable.toFixed(2)}</td><td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
                     <input type="hidden" name="mrp[]" value="${mrp.toFixed(2)}">
@@ -2743,6 +2890,50 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     }
 
     function applyScannedBillToInvoice() {
+        // Validate every matched preview row before inserting anything. Previously
+        // rows with missing expiry were silently skipped while valid rows loaded.
+        const validationErrors = [];
+        let firstInvalidField = null;
+        scannedItemRows.forEach((item, idx) => {
+            if (!item.product_id || !productCatalog[item.product_id]) return;
+            const fields = {
+                batch: document.getElementById(`scannedBatch-${idx}`),
+                expiry: document.getElementById(`scannedExpiry-${idx}`),
+                qty: document.getElementById(`scannedQty-${idx}`),
+                prate: document.getElementById(`scannedPrate-${idx}`),
+                mrp: document.getElementById(`scannedMrp-${idx}`),
+                gst: document.getElementById(`scannedGst-${idx}`)
+            };
+            const missing = [];
+            if (!fields.batch?.value.trim()) missing.push("batch number");
+            const expiryValue = fields.expiry?.value.trim() || "";
+            if (!expiryValue || !parseExpiryMonthYear(expiryValue)) {
+                missing.push("valid expiry date (MM/YY)");
+            } else if (isExpiredExpiry(expiryValue)) {
+                missing.push("expired batch — enter a current/future expiry");
+            }
+            if (!fields.qty?.value || Number(fields.qty.value) <= 0) missing.push("quantity");
+            if (!fields.prate?.value || Number(fields.prate.value) <= 0) missing.push("purchase rate");
+            if (!fields.mrp?.value || Number(fields.mrp.value) <= 0) missing.push("MRP");
+            if (!fields.gst?.value || Number(fields.gst.value) < 0) missing.push("GST");
+            if (missing.length) {
+                validationErrors.push(`${item.product_name}: ${missing.join(", ")}`);
+                if (!firstInvalidField) {
+                    firstInvalidField = missing.includes("expiry date") ? fields.expiry :
+                        missing.includes("batch number") ? fields.batch :
+                        missing.includes("quantity") ? fields.qty :
+                        missing.includes("purchase rate") ? fields.prate :
+                        missing.includes("MRP") ? fields.mrp : fields.gst;
+                }
+            }
+        });
+        if (validationErrors.length) {
+            showToast(`Please complete ${validationErrors.length} product row(s): ${validationErrors.slice(0, 2).join("; ")}`, "warning");
+            firstInvalidField?.focus();
+            firstInvalidField?.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+
         setScanStep(3);
 
         const suppNameEl = document.getElementById('previewSupplierName');
@@ -2798,14 +2989,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             const mrp = mrpInput ? (mrpInput.value === '' ? 0 : parseFloat(mrpInput.value)) : (item.mrp ?? 0);
             const gst = gstInput ? (gstInput.value === '' ? null : parseFloat(gstInput.value)) : item.gst_rate;
 
-            if (!item.product_id || !productCatalog[item.product_id]) {
-                showToast('Product not matched: ' + prodName + '. Add it to Product Master before loading this row.', 'warning');
-                return;
-            }
-            if (!batchNo || !expiryDate || !qty || prate <= 0 || mrp <= 0 || gst === null || gst === undefined || Number.isNaN(gst)) {
-                showToast('Complete batch, expiry, quantity, purchase rate, MRP and GST for ' + prodName + ' before loading it.', 'warning');
-                return;
-            }
+            // Missing-master products remain in the warning panel and are not loaded.
+            if (!item.product_id || !productCatalog[item.product_id]) return;
             const inserted = insertScannedRowToTable({
                 product_id: item.product_id,
                 product_name: prodName,
@@ -2816,8 +3001,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                 purchase_rate: prate,
                 mrp: mrp,
                 gst_rate: gst,
-                sale_rate: item.sale_rate ?? mrp,
-                wholesale_rate: item.wholesale_rate ?? 0,
+                sale_rate: document.getElementById(`scannedSaleRate-${idx}`)?.value || (prate * (1 - Number(item.discount_percent || 0) / 100) * 1.20),
+                wholesale_rate: document.getElementById(`scannedWholesaleRate-${idx}`)?.value || (prate * (1 - Number(item.discount_percent || 0) / 100) * 1.10),
                 discount_percent: item.discount_percent ?? 0,
                 line_amount: item.line_amount
             });
@@ -2925,8 +3110,18 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <div id="scanStep1Controls" class="row g-4 mb-3">
                         <div class="col-md-6 border-end">
                             <label class="form-label text-muted small fw-bold"><i class="bi bi-upload me-1"></i> Upload Invoice Image or PDF</label>
-                            <input type="file" id="scanFileInput" class="form-control form-control-lg" accept="image/*,application/pdf" capture="environment">
-                            <div class="form-text extra-small text-muted">Supports JPG, PNG, WEBP, or PDF invoice files. Camera capture supported on mobile.</div>
+                            <input type="file" id="scanFileInput" class="form-control" accept="image/*,application/pdf">
+                            <input type="file" id="scanCameraInput" class="d-none" accept="image/*" capture="environment">
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="document.getElementById('scanFileInput').click()">
+                                    <i class="bi bi-folder2-open me-1"></i> Choose File / PDF
+                                </button>
+                                <button type="button" class="btn btn-outline-success btn-sm" onclick="document.getElementById('scanCameraInput').click()">
+                                    <i class="bi bi-camera-fill me-1"></i> Take Photo
+                                </button>
+                            </div>
+                            <div class="form-text extra-small text-muted">Upload an existing JPG, PNG, WEBP or PDF, or take a new invoice photo directly using your device camera.</div>
+                            <div id="scanSelectedFileName" class="small text-success mt-2" aria-live="polite"></div>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
                             <div class="small text-muted">
@@ -2947,16 +3142,14 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
                 <!-- STEP 2: AI Preview Window (Matching Screenshot) -->
                 <div id="scanStep2Body" class="d-none">
-                    <!-- Missing Master Alert Notification Banner -->
-                    <div id="previewMissingAlert" class="alert alert-warning border-warning d-flex align-items-center justify-content-between py-2 px-3 mb-3 rounded-3 small d-none">
-                        <div>
-                            <i class="bi bi-exclamation-triangle-fill text-warning me-2 fs-6"></i>
-                            <strong><span id="previewMissingCount">0</span> Products missing in Master Catalog!</strong>
-                            <span class="text-muted ms-1">They will be auto-registered with default GST & Pack size.</span>
+                    <!-- Missing products are added individually to Product Master by the user. -->
+                    <div id="previewMissingAlert" class="alert alert-warning border-warning py-3 px-3 mb-3 rounded-3 small d-none">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+                            <strong><span id="previewMissingCount">0</span> products missing in Product Master</strong>
+                            <span class="text-muted">Add each product before loading the purchase.</span>
                         </div>
-                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3" onclick="openProductModal()">
-                            <i class="bi bi-plus-circle me-1"></i> Quick Add Product
-                        </button>
+                        <div id="previewMissingProducts" class="d-flex flex-column gap-2"></div>
                     </div>
 
                     <!-- Header Inputs: Supplier, Invoice No, Date, Payment Mode -->
@@ -3023,7 +3216,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                             </tbody>
                             <tfoot class="table-light fw-bold">
                                 <tr>
-                                    <td colspan="4" class="text-start ps-3">BILL TOTAL (excluding tax)</td>
+                                    <td colspan="4" class="text-start ps-3">MATCHED ITEMS TOTAL (incl. GST)</td>
                                     <td class="text-center text-success" id="previewTotalQty">0</td>
                                     <td colspan="4"></td>
                                     <td class="text-end text-success fs-6" id="previewTotalNet">₹0.00</td>

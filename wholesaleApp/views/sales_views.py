@@ -40,8 +40,13 @@ def get_product_batches(request, pk):
         'include_all': include_all,
         'date': today.strftime('%Y%m%d'),
     })
-    data = cache.get(cache_key)
-    
+    # Redis is optional; the product batch API must work when the cache
+    # server is restarting or temporarily unavailable.
+    try:
+        data = cache.get(cache_key)
+    except Exception:
+        data = None
+
     if data is None:
         if include_all:
             batches = ProductBatch.objects.filter(product_id=pk).select_related('product').order_by('expiry_date')
@@ -49,7 +54,6 @@ def get_product_batches(request, pk):
             batches = ProductBatch.objects.filter(product_id=pk, quantity__gt=0).select_related('product').order_by('expiry_date')
         data = []
         for b in batches:
-            # Format MM/YY for display mask and YYYY-MM-DD for form submit
             exp_mask = b.expiry_date.strftime('%m/%y') if b.expiry_date else ''
             exp_real = b.expiry_date.strftime('%Y-%m-%d') if b.expiry_date else ''
             is_expired = bool(b.expiry_date and b.expiry_date < today)
@@ -67,7 +71,10 @@ def get_product_batches(request, pk):
                 'units_per_strip': b.product.units_per_strip,
                 'is_expired': is_expired
             })
-        cache.set(cache_key, data, timeout=60)
+        try:
+            cache.set(cache_key, data, timeout=60)
+        except Exception:
+            pass
     return JsonResponse(data, safe=False)
 
 
@@ -82,7 +89,10 @@ def get_customer_product_sales_history(request, customer_id, product_id):
         'customer_id': customer_id,
         'product_id': product_id,
     })
-    cached_data = cache.get(cache_key)
+    try:
+        cached_data = cache.get(cache_key)
+    except Exception:
+        cached_data = None
     if cached_data is not None:
         return JsonResponse(cached_data, safe=False)
 
@@ -106,7 +116,10 @@ def get_customer_product_sales_history(request, customer_id, product_id):
             'discount_percentage': float(item.discount_percentage),
             'total_amount': float(item.total_amount)
         })
-    cache.set(cache_key, data, timeout=60)
+    try:
+        cache.set(cache_key, data, timeout=60)
+    except Exception:
+        pass
     return JsonResponse(data, safe=False)
 
 
@@ -118,7 +131,13 @@ def get_product_sales_history(request, product_id):
     tenant = getattr(request, 'tenant', None)
     tenant_id = tenant.id if tenant else 0
     cache_key = make_cache_key('prod_sales_history', tenant_id, {'product_id': product_id})
-    cached_data = cache.get(cache_key)
+    # Redis/cache is an optimization only. If Redis restarts or drops a
+    # connection, sales history must still load from the database.
+    try:
+        cached_data = cache.get(cache_key)
+    except Exception:
+        cached_data = None
+
     if cached_data is not None:
         return JsonResponse(cached_data, safe=False)
 
@@ -145,7 +164,12 @@ def get_product_sales_history(request, product_id):
             'discount_percentage': float(item.discount_percentage),
             'total_amount': float(item.total_amount)
         })
-    cache.set(cache_key, data, timeout=60)
+
+    try:
+        cache.set(cache_key, data, timeout=60)
+    except Exception:
+        # Do not fail the API response when Redis is temporarily unavailable.
+        pass
     return JsonResponse(data, safe=False)
 
 
