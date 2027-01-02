@@ -2357,6 +2357,12 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
 
         const modalElement = document.getElementById('addProductModal');
+        // Bootstrap does not reliably support nested modals. The Product Master
+        // modal is rendered inside the AI scan modal, so move it to body before
+        // opening; this keeps the AI preview modal mounted and visible behind it.
+        if (modalElement && modalElement.parentElement !== document.body) {
+            document.body.appendChild(modalElement);
+        }
         const modal = getBSModal('addProductModal');
         if (modal) {
             modal.show();
