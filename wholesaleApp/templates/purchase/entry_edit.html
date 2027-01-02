@@ -178,8 +178,8 @@
                             <h6 class="fw-bold text-dark mb-0"><i class="bi bi-paperclip text-primary me-2"></i>Supplier Bill Photo / PDF</h6>
                             <span class="badge bg-light text-muted border">Optional · Max 10 MB</span>
                         </div>
-                        {% if entry.bill_attachment %}
-                        <div class="small mb-2"><i class="bi bi-file-earmark-check text-success me-1"></i>Current attachment: <a href="{{ entry.bill_attachment.url }}" target="_blank" rel="noopener">View saved bill</a></div>
+                        {% if entry.bill_attachment_data %}
+                        <div class="small mb-2"><i class="bi bi-file-earmark-check text-success me-1"></i>Current attachment: <a href="{% url 'purchase_bill_attachment' entry.pk %}" target="_blank" rel="noopener">View saved bill</a></div>
                         {% endif %}
                         <input type="file" name="bill_attachment" id="billAttachment" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
                         <div class="form-text">Choose a new file only if you want to replace the current attachment. Leave blank to keep it.</div>
