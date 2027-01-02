@@ -27,16 +27,16 @@
                     <div class="alert alert-info mt-4 mb-0 small">To change registered firm details or DL information, use the authorised Tenant Management settings.</div>
                 </section>
                 <section class="tab-pane fade" id="bankDetails">
-                    <form method="post" novalidate>
+                    <form method="post">
                         {% csrf_token %}
                         <div class="alert alert-primary small"><i class="bi bi-info-circle me-1"></i>These details will be printed on sales bills. A dynamic UPI payment QR will be generated for each invoice when a valid UPI ID is saved.</div>
                         <div class="row g-3">
-                            <div class="col-md-6"><label class="form-label">Account Holder / Firm Name</label><input class="form-control" name="bank_account_name" maxlength="150" value="{{ tenant.bank_account_name }}" placeholder="Account holder name"></div>
-                            <div class="col-md-6"><label class="form-label">Bank Name</label><input class="form-control" name="bank_name" maxlength="150" value="{{ tenant.bank_name }}" placeholder="Bank name"></div>
-                            <div class="col-md-6"><label class="form-label">Bank Account Number</label><input class="form-control" name="bank_account_number" inputmode="numeric" maxlength="40" value="{{ tenant.bank_account_number }}" placeholder="Account number"></div>
-                            <div class="col-md-6"><label class="form-label">IFSC Code</label><input class="form-control text-uppercase" name="bank_ifsc" maxlength="11" value="{{ tenant.bank_ifsc }}" placeholder="e.g. HDFC0001234"></div>
-                            <div class="col-md-6"><label class="form-label">Branch</label><input class="form-control" name="bank_branch" maxlength="150" value="{{ tenant.bank_branch }}" placeholder="Branch name"></div>
-                            <div class="col-md-6"><label class="form-label">UPI ID (GPay / PhonePe / BHIM)</label><input class="form-control" name="upi_id" maxlength="100" value="{{ tenant.upi_id }}" placeholder="firm@bank"></div>
+                            <div class="col-md-6"><label class="form-label">Account Holder / Firm Name</label><input class="form-control" name="bank_account_name" maxlength="150" value="{{ form_data.bank_account_name }}" placeholder="Account holder name"></div>
+                            <div class="col-md-6"><label class="form-label">Bank Name</label><input class="form-control" name="bank_name" maxlength="150" value="{{ form_data.bank_name }}" placeholder="Bank name"></div>
+                            <div class="col-md-6"><label class="form-label">Bank Account Number</label><input class="form-control" name="bank_account_number" inputmode="numeric" maxlength="40" value="{{ form_data.bank_account_number }}" placeholder="Account number"></div>
+                            <div class="col-md-6"><label class="form-label">IFSC Code</label><input class="form-control text-uppercase" name="bank_ifsc" id="bank_ifsc" minlength="11" maxlength="11" pattern="[A-Z]{4}0[A-Z0-9]{6}" title="IFSC must be 11 characters: 4 letters, 0, then 6 letters or digits." value="{{ form_data.bank_ifsc }}" placeholder="e.g. HDFC0001234" autocomplete="off" oninput="this.value=this.value.toUpperCase().replace(/\\s/g, '')"><div class="form-text">11 characters: first 4 letters, 5th character 0, last 6 letters or digits.</div></div>
+                            <div class="col-md-6"><label class="form-label">Branch</label><input class="form-control" name="bank_branch" maxlength="150" value="{{ form_data.bank_branch }}" placeholder="Branch name"></div>
+                            <div class="col-md-6"><label class="form-label">UPI ID (GPay / PhonePe / BHIM)</label><input class="form-control" name="upi_id" maxlength="100" value="{{ form_data.upi_id }}" placeholder="firm@bank"></div>
                         </div>
                         <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary rounded-pill px-4" type="submit"><i class="bi bi-check-circle me-1"></i> Save Payment Details</button></div>
                     </form>
