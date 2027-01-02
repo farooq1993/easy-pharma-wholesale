@@ -2487,7 +2487,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
     }
 
-    function processBillScan(presetType = '') {
+    function processBillScan() {
         const fileInput = document.getElementById('scanFileInput');
         const formData = new FormData();
         const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
@@ -2561,10 +2561,6 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             if (scanControls) scanControls.classList.remove('d-none');
             showToast("Scan error: " + err, "danger");
         });
-    }
-
-    function scanBillPreset(presetType) {
-        processBillScan(presetType);
     }
 
     function renderScannedPreviewTable() {
@@ -2682,67 +2678,43 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
     }
 
     function insertScannedRowToTable(item) {
-        let pid = item.product_id;
-        let prodName = item.product_name;
-
+        const pid = item.product_id;
         if (!pid || !productCatalog[pid]) {
-            if (productList.length > 0) {
-                pid = productList[0].id;
-            } else {
-                pid = Object.keys(productCatalog)[0] || '1';
-            }
+            return false;
         }
 
-        const batch = item.batch_number || 'B2401';
-        const expiryMask = item.expiry_date || '12/27';
-        const expiryReal = resolveExpiryDate(expiryMask) || '2027-12-31';
-
-        const qty = (item.quantity !== undefined && item.quantity !== null && !isNaN(parseInt(item.quantity))) ? Math.max(0, parseInt(item.quantity)) : 0;
-        const freeQty = (item.free_quantity !== undefined && item.free_quantity !== null && !isNaN(parseInt(item.free_quantity))) ? Math.max(0, parseInt(item.free_quantity)) : 0;
-        const prate = (item.purchase_rate !== undefined && item.purchase_rate !== null && !isNaN(parseFloat(item.purchase_rate))) ? Math.max(0, parseFloat(item.purchase_rate)) : 0.0;
-        const discPct = parseFloat(item.discount_percent) || 0;
-        const gstPct = parseFloat(item.gst_rate) || 12.0;
-        const mrp = parseFloat(item.mrp) || (prate * 1.3);
-
-        const wrateVal = parseFloat(item.wholesale_rate);
-        const wrate = (!isNaN(wrateVal) && wrateVal > 0) ? wrateVal : (prate * 1.05);
-
-        const srateVal = parseFloat(item.sale_rate);
-        const srate = (!isNaN(srateVal) && srateVal > 0) ? srateVal : (mrp > 0 ? mrp : prate * 1.15);
-
-        const baseTaxable = qty * enteredPrate;
-        const discAmt = baseTaxable * (discPct / 100);
-        const taxableAfterDisc = baseTaxable - discAmt;
-        const gstAmt = taxableAfterDisc * (gstPct / 100);
-        const lineTotal = taxableAfterDisc + gstAmt;
+        const prodName = item.product_name || productCatalog[pid].name || 'Matched product';
+        const batch = item.batch_number || '';
+        const expiryMask = item.expiry_date || '';
+        const expiryReal = expiryMask ? resolveExpiryDate(expiryMask) : '';
+        const qty = item.quantity !== null && item.quantity !== undefined ? Math.max(0, parseInt(item.quantity) || 0) : 0;
+        const freeQty = item.free_quantity !== null && item.free_quantity !== undefined ? Math.max(0, parseInt(item.free_quantity) || 0) : 0;
+        const prate = item.purchase_rate !== null && item.purchase_rate !== undefined ? Math.max(0, parseFloat(item.purchase_rate) || 0) : 0;
+        const discPct = item.discount_percent !== null && item.discount_percent !== undefined ? (parseFloat(item.discount_percent) || 0) : 0;
+        const gstPct = item.gst_rate !== null && item.gst_rate !== undefined ? (parseFloat(item.gst_rate) || 0) : 0;
+        const mrp = item.mrp !== null && item.mrp !== undefined ? (parseFloat(item.mrp) || 0) : 0;
+        const wrate = item.wholesale_rate !== null && item.wholesale_rate !== undefined ? (parseFloat(item.wholesale_rate) || 0) : 0;
+        const srate = item.sale_rate !== null && item.sale_rate !== undefined ? (parseFloat(item.sale_rate) || 0) : 0;
+        const lineTotal = item.line_amount !== null && item.line_amount !== undefined
+            ? (parseFloat(item.line_amount) || 0)
+            : ((qty * prate) * (1 - discPct / 100) * (1 + gstPct / 100));
 
         const rowId = itemRowCounter++;
         const tableBody = document.querySelector("#invoiceTable tbody");
-        if (!tableBody) return;
+        if (!tableBody) return false;
 
         const rowHTML = `
-            <tr id="item-row-${rowId}" data-taxable="${taxableAfterDisc.toFixed(2)}" data-discount="${discAmt.toFixed(2)}" data-gst="${gstAmt.toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
-                <td class="text-start fw-bold">
-                    ${prodName}
-                    <input type="hidden" name="product[]" value="${pid}">
-                </td>
-                <td>
-                    <code>${batch}</code>
-                    <input type="hidden" name="batch_number[]" value="${batch}">
-                </td>
-                <td>
-                    ${expiryMask}
-                    <input type="hidden" name="expiry_date[]" value="${expiryReal}">
-                </td>
+            <tr id="item-row-${rowId}" data-taxable="${(qty * prate * (1 - discPct / 100)).toFixed(2)}" data-discount="${(qty * prate * discPct / 100).toFixed(2)}" data-gst="${(lineTotal - qty * prate * (1 - discPct / 100)).toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
+                <td class="text-start fw-bold">${prodName}<input type="hidden" name="product[]" value="${pid}"></td>
+                <td><code>${batch}</code><input type="hidden" name="batch_number[]" value="${batch}"></td>
+                <td>${expiryMask}<input type="hidden" name="expiry_date[]" value="${expiryReal || ''}"></td>
                 <td class="fw-bold">${qty} ${purchaseUnit}</td>
                 <td class="text-muted">+${freeQty}</td>
                 <td>${gstPct}%</td>
                 <td>₹${prate.toFixed(2)}</td>
                 <td>${discPct}%</td>
-                <td class="fw-semibold">₹${taxableAfterDisc.toFixed(2)}</td>
-                <td>₹${wrate.toFixed(2)}</td>
-                <td>₹${srate.toFixed(2)}</td>
-                <td>₹${mrp.toFixed(2)}</td>
+                <td class="fw-semibold">₹${(qty * prate * (1 - discPct / 100)).toFixed(2)}</td>
+                <td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
                     <input type="hidden" name="mrp[]" value="${mrp.toFixed(2)}">
@@ -2755,21 +2727,15 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                     <input type="hidden" name="free_unit[]" value="${freeUnit}">
                     <input type="hidden" name="discount_percentage[]" value="${discPct.toFixed(2)}">
                     <input type="hidden" name="total_amount[]" value="${lineTotal.toFixed(2)}">
-                    
-                    <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item">
-                        <i class="bi bi-pencil-fill"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-danger border-0 rounded-circle" onclick="removeItemRow(${rowId})" title="Delete Item">
-                        <i class="bi bi-trash-fill"></i>
-                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle me-1" onclick="editItemRow(${rowId})" title="Edit Item"><i class="bi bi-pencil-fill"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger border-0 rounded-circle" onclick="removeItemRow(${rowId})" title="Delete Item"><i class="bi bi-trash-fill"></i></button>
                 </td>
-            </tr>
-        `;
-
+            </tr>`;
         tableBody.insertAdjacentHTML('beforeend', rowHTML);
         const emptyMsg = document.getElementById("emptyTableMessage");
         if (emptyMsg) emptyMsg.classList.add("d-none");
         recalculateOrderSummary();
+        return true;
     }
 
     function applyScannedBillToInvoice() {
@@ -2950,12 +2916,10 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
                             <input type="file" id="scanFileInput" class="form-control form-control-lg" accept="image/*,application/pdf" capture="environment">
                             <div class="form-text extra-small text-muted">Supports JPG, PNG, WEBP, or PDF invoice files. Camera capture supported on mobile.</div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold"><i class="bi bi-magic me-1"></i> 1-Click AI Sample Presets</label>
-                            <div class="d-flex flex-wrap gap-2">
-                                <button type="button" class="btn btn-primary rounded-pill px-3 fw-bold" onclick="scanBillPreset('cubit')">Cubit Life Sciences Bill</button>
-                                <button type="button" class="btn btn-outline-success rounded-pill px-3" onclick="scanBillPreset('cipla')">Cipla Bill</button>
-                                <button type="button" class="btn btn-outline-warning text-dark rounded-pill px-3" onclick="scanBillPreset('mankind')">Mankind Bill</button>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="small text-muted">
+                                <i class="bi bi-shield-check text-success me-1"></i>
+                                Upload the actual supplier invoice. Gemini extracts the visible details; review every field before saving.
                             </div>
                         </div>
                     </div>
