@@ -1376,19 +1376,29 @@ def scan_purchase_bill(request):
         is_deleted=False
     ).first()
 
-    if not supplier_obj:
-        first_word = supplier_name.split()[0] if supplier_name.split() else ""
+        # ---------------------------------------------------------
+    # 3. Match existing supplier - do not auto-create
+    # ---------------------------------------------------------
+    supplier_name = (supplier_name or "").strip()
+    supplier_obj = None
+
+    if supplier_name:
         supplier_obj = SupplierMaster.objects.filter(
-            name__icontains=first_word,
-            is_deleted=False
+            name__iexact=supplier_name,
+            is_deleted=False,
+            status=True
         ).first()
 
-    if not supplier_obj:
-        supplier_obj = SupplierMaster.objects.create(
-            name=supplier_name,
-            mobile="",
-            status=True
-        )
+        if not supplier_obj:
+            first_word = supplier_name.split()[0]
+            supplier_obj = SupplierMaster.objects.filter(
+                name__icontains=first_word,
+                is_deleted=False,
+                status=True
+            ).first()
+
+    # Supplier not found: user must select it from Supplier Master.
+    supplier_id = supplier_obj.pk if supplier_obj else None
 
     # ---------------------------------------------------------
     # 4. Default company and product type
@@ -1471,7 +1481,7 @@ def scan_purchase_bill(request):
 
     return JsonResponse({
         "status": "success",
-        "supplier_id": supplier_obj.id,
+        "supplier_id": supplier_id, #supplier_obj.id,
         "supplier_name": supplier_name,
         "invoice_number": invoice_number,
         "invoice_date": invoice_date,
