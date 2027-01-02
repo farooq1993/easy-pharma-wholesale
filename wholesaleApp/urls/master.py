@@ -12,7 +12,8 @@ from wholesaleApp.views.tenant_views import (
     tenant_list,
     tenant_create,
     tenant_edit,
-    tenant_email_settings
+    tenant_email_settings,
+    tenant_payment_settings
 )
 
 
@@ -38,6 +39,7 @@ urlpatterns = [
     path('settings/tenants/create/', tenant_create, name='tenant_create'),
     path('settings/tenants/<int:pk>/edit/', tenant_edit, name='tenant_edit'),
     path('settings/tenant/email/', tenant_email_settings, name='tenant_email_settings'),
+    path('settings/firm-profile/', tenant_payment_settings, name='tenant_payment_settings'),
 
 ]
 
