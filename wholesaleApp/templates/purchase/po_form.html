@@ -127,8 +127,17 @@
         row.append(productCell, qtyCell, rateCell, totalCell, actionCell);
         body.appendChild(row);
 
+        // Mouse selection and keyboard selection both advance to quantity.
+        select.addEventListener('change', () => {
+            if (select.value) focusField(qty);
+        });
         [qty, rate].forEach(input => input.addEventListener('input', recalculate));
         rate.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.shiftKey) {
+                event.preventDefault();
+                focusField(qty);
+                return;
+            }
             if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
                 event.preventDefault();
                 if (!validateRow(row)) return;
