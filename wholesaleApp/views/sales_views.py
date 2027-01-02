@@ -425,6 +425,7 @@ def invoice_create(request):
             next_id += 1
         
         cn_adjusted = checked['cn_adjusted']
+        from wholesaleApp.utils.gst import gst_state_code
         
         # 2. Create Sales Invoice
         invoice = SalesInvoice.objects.create(
@@ -440,6 +441,10 @@ def invoice_create(request):
             gst_amount=gst_amount,
             cn_adjusted=cn_adjusted,
             net_amount=net_amount,
+            supplier_gstin_snapshot=getattr(tenant, 'gstin', '') or '',
+            customer_gstin_snapshot=(customer.gstin or '') if customer_id else '',
+            supplier_state_code_snapshot=getattr(tenant, 'state_code', '') or '',
+            recipient_state_code_snapshot=(gst_state_code(gstin=customer.gstin, state_name=customer.state) or '') if customer_id else '',
             eway_bill=eway_bill,
             mr=mr,
             is_retail=is_retail,
@@ -948,6 +953,15 @@ def invoice_edit(request, pk):
         invoice.net_amount = net_amount
         invoice.eway_bill = eway_bill
         invoice.mr = mr
+        from wholesaleApp.utils.gst import gst_state_code
+        from wholesaleApp.models.tenant import get_current_tenant
+        active_tenant = get_current_tenant()
+        invoice.supplier_gstin_snapshot = getattr(active_tenant, 'gstin', '') or invoice.supplier_gstin_snapshot or ''
+        invoice.customer_gstin_snapshot = (invoice.customer.gstin or '') if invoice.customer_id else ''
+        invoice.supplier_state_code_snapshot = getattr(active_tenant, 'state_code', '') or invoice.supplier_state_code_snapshot or ''
+        invoice.recipient_state_code_snapshot = (
+            gst_state_code(gstin=invoice.customer.gstin, state_name=invoice.customer.state) or ''
+        ) if invoice.customer_id else ''
         invoice.is_retail = is_retail
         invoice.save()
         
