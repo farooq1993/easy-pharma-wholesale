@@ -1084,163 +1084,558 @@ def invoice_delete(request, pk):
 
 # ==================== SALES RETURNS ====================
 @transaction.atomic
-def sales_return_list(request):
-    from wholesaleApp.models import SalesReturn
-    from wholesaleApp.views.security_helpers import has_feature_access, get_user_permissions_context
-    if not has_feature_access(request.user, 'sales_return_view'):
-        messages.error(request, "Access Denied: You do not have permission to view Sales Returns.")
-        return redirect('home')
-        
-    returns = SalesReturn.objects.all().select_related('customer')
-    context = {
-        'returns': returns,
-        'page_title': 'Sales Returns',
-        'user_perms': get_user_permissions_context(request.user)
+
+def _credit_note_gst_deadline(invoice_date, annual_return_filed_date=None):
+    """Section 34(2): 30 November after the FY of supply or annual return date, whichever earlier."""
+    from datetime import date
+    if invoice_date.month >= 4:
+        fy_end_year = invoice_date.year + 1
+    else:
+        fy_end_year = invoice_date.year
+    deadline = date(fy_end_year, 11, 30)
+    if annual_return_filed_date and annual_return_filed_date < deadline:
+        return annual_return_filed_date
+    return deadline
+
+
+@login_required
+def api_sales_return_invoices(request):
+    from wholesaleApp.views.security_helpers import has_feature_access
+    if not has_feature_access(request.user, 'sales_return_create'):
+        return JsonResponse({'error': 'Permission denied.'}, status=403)
+
+    customer_id = (request.GET.get('customer_id') or '').strip()
+    if not customer_id.isdigit():
+        return JsonResponse({'invoices': []})
+
+    customer = get_object_or_404(CustomerMaster, pk=int(customer_id), status=True, is_deleted=False)
+    invoices = (
+        SalesInvoice.objects.filter(customer=customer, is_retail=False)
+        .order_by('-invoice_date', '-id')
+        .only('id', 'invoice_number', 'invoice_date', 'gross_amount', 'discount_amount', 'gst_amount', 'net_amount')
+    )
+    return JsonResponse({
+        'customer': customer.name,
+        'gstin': customer.gstin or '',
+        'invoices': [{
+            'id': invoice.id,
+            'invoice_number': invoice.invoice_number,
+            'invoice_date': invoice.invoice_date.isoformat(),
+            'net_amount': str(invoice.net_amount),
+        } for invoice in invoices],
+    })
+
+
+@login_required
+def api_sales_return_invoice_lines(request, invoice_id):
+    from django.db.models import Sum
+    from wholesaleApp.models.sales import SalesReturnItem
+    from wholesaleApp.utils.gst import gst_state_code
+    from wholesaleApp.views.security_helpers import has_feature_access
+
+    if not has_feature_access(request.user, 'sales_return_create'):
+        return JsonResponse({'error': 'Permission denied.'}, status=403)
+
+    invoice = get_object_or_404(
+        SalesInvoice.objects.select_related('customer', 'tenant').prefetch_related('items__product', 'items__batch'),
+        pk=invoice_id,
+        is_retail=False,
+        customer__isnull=False,
+    )
+    returned = {
+        row['sales_invoice_item_id']: {
+            'billed': row['billed'] or Decimal('0'),
+            'free': row['free'] or Decimal('0'),
+        }
+        for row in SalesReturnItem.objects.filter(
+            sales_invoice_item__sales_invoice=invoice
+        ).values('sales_invoice_item_id').annotate(
+            billed=Sum('quantity'),
+            free=Sum('free_quantity'),
+        )
     }
-    return render(request, 'sale/return_list.html', context)
+
+    lines = []
+    has_estimated_tax = False
+    for item in invoice.items.all():
+        prior = returned.get(item.id, {'billed': Decimal('0'), 'free': Decimal('0')})
+        remaining_billed = max(Decimal('0'), item.quantity - prior['billed'])
+        remaining_free = max(Decimal('0'), item.free_quantity - prior['free'])
+        if remaining_billed <= 0 and remaining_free <= 0:
+            continue
+        estimated = item.gst_rate_snapshot is None
+        tax_rate = item.gst_rate_snapshot if item.gst_rate_snapshot is not None else item.product.gst_rate
+        has_estimated_tax = has_estimated_tax or estimated
+        lines.append({
+            'invoice_item_id': item.id,
+            'product_id': item.product_id,
+            'product_name': item.product.name,
+            'pack_size': item.product.pack_size or '',
+            'batch_id': item.batch_id,
+            'batch_number': item.batch.batch_number,
+            'expiry_date': item.batch.expiry_date.isoformat() if item.batch.expiry_date else '',
+            'expiry_mask': item.batch.expiry_date.strftime('%m/%y') if item.batch.expiry_date else '',
+            'sold_quantity': str(item.quantity),
+            'sold_free_quantity': str(item.free_quantity),
+            'returned_quantity': str(prior['billed']),
+            'returned_free_quantity': str(prior['free']),
+            'remaining_quantity': str(remaining_billed),
+            'remaining_free_quantity': str(remaining_free),
+            'sale_rate': str(item.sale_rate),
+            'discount_percentage': str(item.discount_percentage),
+            'gst_rate': str(tax_rate),
+            'estimated_tax_rate': estimated,
+            'is_expired': bool(item.batch.expiry_date and item.batch.expiry_date < invoice.invoice_date),
+        })
+
+    from wholesaleApp.models.tenant import get_current_tenant
+    from wholesaleApp.utils.gst import gst_state_code
+    tenant = get_current_tenant()
+    supplier_code = gst_state_code(
+        gstin=getattr(tenant, 'gstin', None),
+        state_code=getattr(tenant, 'state_code', None),
+        state_name=getattr(tenant, 'state', None),
+    )
+    buyer_code = gst_state_code(
+        gstin=invoice.customer.gstin,
+        state_name=invoice.customer.state,
+    )
+    return JsonResponse({
+        'invoice': {
+            'id': invoice.id,
+            'invoice_number': invoice.invoice_number,
+            'invoice_date': invoice.invoice_date.isoformat(),
+            'customer_name': invoice.customer.name,
+            'customer_gstin': invoice.customer.gstin or '',
+            'customer_state': invoice.customer.state or '',
+            'supplier_gstin': getattr(tenant, 'gstin', '') or '',
+            'supplier_state_code': supplier_code or '',
+            'buyer_state_code': buyer_code or '',
+            'gross_amount': str(invoice.gross_amount),
+            'discount_amount': str(invoice.discount_amount),
+            'gst_amount': str(invoice.gst_amount),
+            'net_amount': str(invoice.net_amount),
+        },
+        'lines': lines,
+        'estimated_tax_rate': has_estimated_tax,
+    })
 
 
 @transaction.atomic
+def sales_return_list(request):
+    from wholesaleApp.models.sales import SalesReturn
+    from wholesaleApp.views.security_helpers import has_feature_access, get_user_permissions_context
+    if not has_feature_access(request.user, 'sales_return_view'):
+        messages.error(request, "Access Denied: You do not have permission to view Credit Notes.")
+        return redirect('home')
+
+    returns = SalesReturn.objects.select_related('customer', 'original_invoice').prefetch_related('items').all()
+    return render(request, 'sale/return_list.html', {
+        'returns': returns,
+        'page_title': 'Sales Returns / Credit Notes',
+        'user_perms': get_user_permissions_context(request.user),
+    })
+
+
+@login_required
+@transaction.atomic
 def sales_return_create(request):
-    from wholesaleApp.models import SalesReturn, SalesReturnItem, CustomerMaster, ProductMaster, ProductBatch
+    from datetime import date
+    from decimal import InvalidOperation, ROUND_HALF_UP
+    from django.utils.dateparse import parse_date
+    from wholesaleApp.models.sales import SalesReturn, SalesReturnItem, SalesInvoiceItem
+    from wholesaleApp.models.purchase import ProductBatch
+    from wholesaleApp.models.tenant import get_current_tenant
+    from wholesaleApp.utils.gst import gst_state_code
+    from wholesaleApp.utils.list_helpers import invalidate_list_cache
     from wholesaleApp.views.security_helpers import has_feature_access, get_user_permissions_context, log_activity
+
     if not has_feature_access(request.user, 'sales_return_create'):
-        messages.error(request, "Access Denied: You do not have permission to create Sales Returns.")
+        messages.error(request, "Access Denied: You do not have permission to create Credit Notes.")
         return redirect('sales_return_list')
-    
-    customers = CustomerMaster.objects.filter(status=True, is_deleted=False)
-    products = ProductMaster.objects.filter(status=True, is_deleted=False)
-    
+
+    customers = CustomerMaster.objects.filter(status=True, is_deleted=False).order_by('name')
     if request.method == 'POST':
-        customer_id = request.POST.get('customer')
-        return_number = request.POST.get('return_number')
-        return_date = request.POST.get('return_date')
-        from wholesaleApp.models.financial_year import is_date_in_closed_fy
-        if is_date_in_closed_fy(return_date):
-            messages.error(request, "Action Denied: The selected return date falls within a closed Financial Year.")
-            return redirect('sales_return_list')
         try:
-            buyer = get_object_or_404(CustomerMaster, id=record_id(request.POST.get('customer'), 'customer'))
-            validate_sales_return(request.POST, buyer)
+            customer_id = record_id(request.POST.get('customer'), 'customer')
+            invoice_id = record_id(request.POST.get('original_invoice'), 'original invoice')
+            customer = get_object_or_404(CustomerMaster.objects.select_for_update(), pk=customer_id, status=True, is_deleted=False)
+            invoice = get_object_or_404(
+                SalesInvoice.objects.select_for_update().select_related('customer', 'tenant'),
+                pk=invoice_id,
+                customer=customer,
+                is_retail=False,
+            )
+
+            return_date = parse_date((request.POST.get('return_date') or '').strip())
+            if not return_date:
+                raise ValidationError("Enter a valid Credit Note date.")
+            from wholesaleApp.models.financial_year import is_date_in_closed_fy
+            if is_date_in_closed_fy(return_date):
+                raise ValidationError("The Credit Note date falls in a closed Financial Year.")
+
+            from_number = (request.POST.get('return_number') or '').strip()
+            if not from_number:
+                raise ValidationError("Credit Note number is required.")
+            if SalesReturn.objects.filter(return_number__iexact=from_number).exists():
+                raise ValidationError(f"Credit Note number '{from_number}' already exists.")
+
+            note_type = (request.POST.get('note_type') or 'GST').upper()
+            if note_type not in {'GST', 'COMMERCIAL'}:
+                raise ValidationError("Select a valid Credit Note type.")
+            reason = (request.POST.get('return_reason') or 'GOODS_RETURN').upper()
+            allowed_reasons = {'GOODS_RETURN', 'EXPIRED_DRUGS', 'DAMAGED_GOODS', 'OTHER'}
+            if reason not in allowed_reasons:
+                raise ValidationError("Select a valid return reason.")
+
+            # Validate row arrays, then recompute all values from the original invoice.
+            invoice_item_ids = request.POST.getlist('invoice_item_id[]')
+            quantities = request.POST.getlist('quantity[]')
+            free_quantities = request.POST.getlist('free_quantity[]')
+            dispositions = request.POST.getlist('stock_disposition[]')
+            qc_values = request.POST.getlist('qc_approved[]')
+            if not invoice_item_ids:
+                raise ValidationError("Select at least one invoice line to return.")
+            if not (len(invoice_item_ids) == len(quantities) == len(free_quantities) == len(dispositions) == len(qc_values)):
+                raise ValidationError("Some return lines are incomplete. Reload the invoice and try again.")
+
+            lines_by_id = {
+                str(item.id): item
+                for item in SalesInvoiceItem.objects.select_for_update()
+                .filter(sales_invoice=invoice)
+                .select_related('product', 'batch')
+            }
+
+            # Existing returns are counted against the original invoice line, separately
+            # for billed and free units, so neither can be returned twice.
+            previous = {}
+            for row in SalesReturnItem.objects.filter(sales_invoice_item__sales_invoice=invoice).values(
+                'sales_invoice_item_id'
+            ).annotate(billed=Sum('quantity'), free=Sum('free_quantity')):
+                previous[row['sales_invoice_item_id']] = (
+                    row['billed'] or Decimal('0'),
+                    row['free'] or Decimal('0'),
+                )
+
+            tenant = get_current_tenant()
+            if not tenant:
+                raise ValidationError("Tenant context is missing. Please sign in again.")
+            supplier_code = gst_state_code(
+                gstin=tenant.gstin,
+                state_code=tenant.state_code,
+                state_name=getattr(tenant, 'state', None),
+            )
+            buyer_code = gst_state_code(gstin=customer.gstin, state_name=customer.state)
+            annual_filed_date = parse_date((request.POST.get('annual_return_filed_date') or '').strip()) if (request.POST.get('annual_return_filed_date') or '').strip() else None
+            eligible_until = _credit_note_gst_deadline(invoice.invoice_date, annual_filed_date)
+            gst_allowed = (
+                note_type == 'GST'
+                and bool(customer.gstin)
+                and len((customer.gstin or '').strip()) == 15
+                and bool(supplier_code and buyer_code)
+                and return_date <= eligible_until
+                and request.POST.get('recipient_itc_compliance_confirmed') == 'on'
+                and request.POST.get('tax_incidence_not_passed') == 'on'
+                and request.POST.get('annual_return_status_confirmed') == 'on'
+            )
+            historical_tax_confirmed = request.POST.get('historical_tax_rate_confirmed') == 'on'
+
+            if note_type == 'GST' and not gst_allowed:
+                raise ValidationError(
+                    "GST adjustment is not eligible. Check customer GSTIN, supplier/customer state, "
+                    "Section 34 deadline, annual-return status, buyer ITC reversal and tax-incidence confirmations. "
+                    "Select Commercial Credit Note when GST liability cannot be reduced."
+                )
+
+            # Allocate original bill-level discount proportionally across invoice lines.
+            all_invoice_items = list(invoice.items.select_related('product', 'batch'))
+            product_discount_total = sum(
+                (item.sale_rate * item.quantity * item.discount_percentage / Decimal('100')
+                 for item in all_invoice_items),
+                Decimal('0'),
+            )
+            gross_after_line_discount = sum(
+                (item.sale_rate * item.quantity -
+                 item.sale_rate * item.quantity * item.discount_percentage / Decimal('100')
+                 for item in all_invoice_items),
+                Decimal('0'),
+            )
+            total_tax_after_line_discount = Decimal('0')
+            total_item_gross_with_tax = Decimal('0')
+            estimated_tax_used = False
+            for item in all_invoice_items:
+                line_base = item.sale_rate * item.quantity
+                line_after_discount = line_base * (Decimal('1') - item.discount_percentage / Decimal('100'))
+                rate = item.gst_rate_snapshot if item.gst_rate_snapshot is not None else item.product.gst_rate
+                if item.gst_rate_snapshot is None:
+                    estimated_tax_used = True
+                line_tax = line_after_discount * rate / Decimal('100')
+                total_tax_after_line_discount += line_tax
+                total_item_gross_with_tax += line_after_discount + line_tax
+
+            bill_level_discount_gross = max(Decimal('0'), invoice.discount_amount - product_discount_total)
+            bill_discount_ratio = (
+                min(Decimal('1'), bill_level_discount_gross / total_item_gross_with_tax)
+                if total_item_gross_with_tax > 0 else Decimal('0')
+            )
+            if estimated_tax_used and note_type == 'GST' and not historical_tax_confirmed:
+                raise ValidationError(
+                    "This invoice predates GST-rate snapshots. Verify the historical GST rate against the original tax invoice and confirm before issuing a GST Credit Note."
+                )
+
+            rows = []
+            sum_taxable = Decimal('0.00')
+            sum_discount = Decimal('0.00')
+            sum_gst = Decimal('0.00')
+            sum_reference_gst = Decimal('0.00')
+            sum_cgst = Decimal('0.00')
+            sum_sgst = Decimal('0.00')
+            sum_igst = Decimal('0.00')
+            seen = set()
+
+            for index, item_id in enumerate(invoice_item_ids):
+                item_key = (item_id or '').strip()
+                if not item_key or item_key in seen:
+                    raise ValidationError(f"Line {index + 1}: duplicate or invalid invoice item.")
+                seen.add(item_key)
+                item = lines_by_id.get(item_key)
+                if not item:
+                    raise ValidationError(f"Line {index + 1}: item does not belong to the selected original invoice.")
+
+                try:
+                    qty = Decimal(quantities[index] or '0')
+                    free_qty = Decimal(free_quantities[index] or '0')
+                except (InvalidOperation, ValueError):
+                    raise ValidationError(f"Line {index + 1}: quantity must be numeric.")
+                if not qty.is_finite() or not free_qty.is_finite() or qty < 0 or free_qty < 0 or qty != qty.to_integral_value() or free_qty != free_qty.to_integral_value():
+                    raise ValidationError(f"Line {index + 1}: quantity must be a non-negative whole number.")
+                if qty <= 0 and free_qty <= 0:
+                    continue
+
+                returned_before = previous.get(item.id, (Decimal('0'), Decimal('0')))
+                if qty > item.quantity - returned_before[0]:
+                    raise ValidationError(f"{item.product.name}: returned billed quantity exceeds the remaining quantity on the invoice.")
+                if free_qty > item.free_quantity - returned_before[1]:
+                    raise ValidationError(f"{item.product.name}: returned free quantity exceeds the remaining free quantity on the invoice.")
+
+                disposition = (dispositions[index] or 'QUARANTINE').upper()
+                if disposition not in {'SALEABLE', 'QUARANTINE', 'DAMAGED', 'EXPIRED'}:
+                    raise ValidationError(f"{item.product.name}: invalid stock disposition.")
+                qc_ok = qc_values[index] == 'on'
+                if disposition == 'SALEABLE' and not qc_ok:
+                    raise ValidationError(f"{item.product.name}: QC approval is required before adding returned stock to saleable inventory.")
+                if item.batch.expiry_date and item.batch.expiry_date < return_date and disposition != 'EXPIRED':
+                    raise ValidationError(f"{item.product.name} batch {item.batch.batch_number} is expired and must be recorded as expired stock.")
+                if reason == 'EXPIRED_DRUGS' and disposition != 'EXPIRED':
+                    raise ValidationError("Expired medicines must be routed to the expired stock bucket.")
+                if reason == 'DAMAGED_GOODS' and disposition not in {'DAMAGED', 'QUARANTINE'}:
+                    raise ValidationError("Damaged goods must be routed to damaged stock or quarantine.")
+
+                rate = item.gst_rate_snapshot if item.gst_rate_snapshot is not None else item.product.gst_rate
+                base = item.sale_rate * qty
+                line_discount = base * item.discount_percentage / Decimal('100')
+                taxable_before_bill_discount = base - line_discount
+                allocated_bill_discount = taxable_before_bill_discount * bill_discount_ratio
+                taxable = (taxable_before_bill_discount - allocated_bill_discount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                discount = (line_discount + allocated_bill_discount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                gst = (taxable * rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+                if supplier_code == buyer_code:
+                    cgst = (gst / 2).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                    sgst = gst - cgst
+                    igst = Decimal('0.00')
+                else:
+                    cgst = Decimal('0.00')
+                    sgst = Decimal('0.00')
+                    igst = gst
+
+                rows.append({
+                    'item': item, 'qty': qty, 'free_qty': free_qty,
+                    'rate': rate, 'discount': discount, 'taxable': taxable,
+                    'gst': gst, 'cgst': cgst, 'sgst': sgst, 'igst': igst,
+                    'disposition': disposition, 'qc_ok': qc_ok,
+                })
+                sum_taxable += taxable
+                sum_discount += discount
+                sum_gst += gst
+                sum_cgst += cgst
+                sum_sgst += sgst
+                sum_igst += igst
+
+            if not rows:
+                raise ValidationError("Enter at least one positive returned billed/free quantity.")
+
+            remarks = (request.POST.get('remarks') or '').strip()
+            challan = (request.POST.get('delivery_challan_number') or '').strip()
+            settlement = 'CUSTOMER_ACCOUNT'
+            sum_gst = sum_gst.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            sum_taxable = sum_taxable.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            sum_discount = sum_discount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            sum_reference_gst = Decimal('0.00') if note_type == 'GST' else sum_gst
+            booked_gst = sum_gst if note_type == 'GST' else Decimal('0.00')
+            net_amount = sum_taxable + (sum_gst if note_type == 'GST' else sum_reference_gst)
+            eligibility_note = (
+                f"GST adjustment eligible up to {eligible_until.isoformat()} subject to return filing, recipient ITC reversal and records."
+                if gst_allowed else
+                "Commercial credit only; GST reference is retained for reconciliation and does not reduce output tax liability."
+            )
+            note = SalesReturn.objects.create(
+                return_number=from_number,
+                customer=customer,
+                original_invoice=invoice,
+                return_date=return_date,
+                note_type=note_type,
+                return_reason=reason,
+                gross_amount=sum_taxable,
+                discount_amount=sum_discount,
+                gst_amount=booked_gst,
+                tax_reference_amount=sum_reference_gst,
+                cgst_amount=sum_cgst if note_type == 'GST' else 0,
+                sgst_amount=sum_sgst if note_type == 'GST' else 0,
+                igst_amount=sum_igst if note_type == 'GST' else 0,
+                net_amount=net_amount,
+                gstin_snapshot=customer.gstin or '',
+                tax_snapshot_estimated=estimated_tax_used,
+                historical_tax_rate_confirmed=historical_tax_confirmed,
+                delivery_challan_number=challan,
+                settlement_mode=settlement,
+                gst_adjustment_allowed=gst_allowed,
+                gst_adjustment_note=eligibility_note,
+                recipient_itc_compliance_confirmed=request.POST.get('recipient_itc_compliance_confirmed') == 'on',
+                tax_incidence_not_passed=request.POST.get('tax_incidence_not_passed') == 'on',
+                annual_return_status_confirmed=request.POST.get('annual_return_status_confirmed') == 'on',
+                annual_return_filed_date=annual_filed_date,
+                gst_adjustment_eligible_until=eligible_until,
+                remarks=remarks,
+                created_by=request.user,
+            )
+
+            for row in rows:
+                item = row['item']
+                return_item_total = row['taxable'] + (row['gst'] if note_type == 'GST' else row['gst'])
+                SalesReturnItem.objects.create(
+                    sales_return=note,
+                    sales_invoice_item=item,
+                    product=item.product,
+                    batch=item.batch,
+                    sale_rate=item.sale_rate,
+                    quantity=row['qty'],
+                    free_quantity=row['free_qty'],
+                    discount_amount=row['discount'],
+                    taxable_amount=row['taxable'],
+                    gst_rate_snapshot=row['rate'],
+                    gst_amount=row['gst'] if note_type == 'GST' else 0,
+                    tax_reference_amount=row['gst'] if note_type == 'COMMERCIAL' else 0,
+                    cgst_amount=row['cgst'] if note_type == 'GST' else 0,
+                    sgst_amount=row['sgst'] if note_type == 'GST' else 0,
+                    igst_amount=row['igst'] if note_type == 'GST' else 0,
+                    stock_disposition=row['disposition'],
+                    qc_approved=row['qc_ok'],
+                    total_amount=return_item_total,
+                )
+
+                physical_return_qty = row['qty'] + row['free_qty']
+                batch = ProductBatch.objects.select_for_update().get(pk=item.batch_id)
+                if row['disposition'] == 'SALEABLE':
+                    if batch.expiry_date and batch.expiry_date < return_date:
+                        raise ValidationError(f"{item.product.name}: expired goods cannot enter saleable stock.")
+                    batch.quantity += physical_return_qty
+                elif row['disposition'] == 'QUARANTINE':
+                    batch.quarantine_quantity += physical_return_qty
+                elif row['disposition'] == 'DAMAGED':
+                    batch.damaged_quantity += physical_return_qty
+                elif row['disposition'] == 'EXPIRED':
+                    batch.expired_quantity += physical_return_qty
+                batch.save()
+
+            # Current AR is maintained in opening_balance by this application.
+            # A credit note reduces what the customer owes, or creates a customer credit.
+            customer.opening_balance -= net_amount
+            customer.save(update_fields=['opening_balance'])
+
+            log_activity(
+                request, action='CREATE', model_name='SalesReturn',
+                object_id=note.id, object_repr=note.return_number,
+                description=f"Issued {note.note_type} Credit Note {note.return_number} against {invoice.invoice_number} for {customer.name}, ₹{net_amount}",
+            )
+            invalidate_list_cache('product_batches')
+            invalidate_list_cache('sales_invoices')
+            invalidate_list_cache('cust_outstanding_inv')
+            invalidate_list_cache('cust_credit_notes')
+            messages.success(request, f"Credit Note {note.return_number} issued against invoice {invoice.invoice_number}.")
+            return redirect('sales_return_list')
+
         except ValidationError as error:
             messages.error(request, message_of(error))
             return redirect('sales_return_create')
-        gross_amount = Decimal(request.POST.get('gross_amount', 0))
-        gst_amount = Decimal(request.POST.get('gst_amount', 0))
-        net_amount = Decimal(request.POST.get('net_amount', 0))
-        remarks = request.POST.get('remarks', '')
-        
-        customer = get_object_or_404(CustomerMaster, id=customer_id)
-        
-        # Create return
-        s_return = SalesReturn.objects.create(
-            customer=customer,
-            return_number=return_number,
-            return_date=return_date,
-            gross_amount=gross_amount,
-            gst_amount=gst_amount,
-            net_amount=net_amount,
-            remarks=remarks,
-            created_by=request.user if request.user.is_authenticated else None
-        )
-        
-        # Parse return items
-        product_ids = request.POST.getlist('product[]')
-        batch_ids = request.POST.getlist('batch[]')
-        sale_rates = request.POST.getlist('sale_rate[]')
-        quantities = request.POST.getlist('quantity[]')
-        totals = request.POST.getlist('total_amount[]')
-        
-        for i in range(len(product_ids)):
-            prod_id = product_ids[i]
-            batch_id = batch_ids[i]
-            s_rate = Decimal(sale_rates[i])
-            qty = int(Decimal(quantities[i]))
-            total_val = Decimal(totals[i])
-            
-            batch = get_object_or_404(ProductBatch, id=batch_id)
-            
-            # Create Sales Return Item
-            SalesReturnItem.objects.create(
-                sales_return=s_return,
-                product_id=prod_id,
-                batch=batch,
-                sale_rate=s_rate,
-                quantity=qty,
-                total_amount=total_val
-            )
-            
-            # Restore stock (add back to inventory)
-            move_stock(batch.pk, qty)
-            
-        # Deduct return value from Customer Balance (reduces their outstanding dues)
-        customer.opening_balance -= net_amount
-        customer.save()
-        
-        log_activity(
-            request,
-            action='CREATE',
-            model_name='SalesReturn',
-            object_id=s_return.id,
-            object_repr=s_return.return_number,
-            description=f"Recorded sales return from {customer.name} for ₹{net_amount}"
-        )
-        
-        messages.success(request, f"Sales Return '{return_number}' recorded successfully.")
-        from wholesaleApp.utils.list_helpers import invalidate_list_cache
-        invalidate_list_cache('product_batches')
-        invalidate_list_cache('cust_credit_notes')
-        return redirect('sales_return_list')
-        
-    context = {
+        except (InvalidOperation, ValueError, TypeError) as error:
+            messages.error(request, "Invalid return data. Check quantities and selections.")
+            return redirect('sales_return_create')
+
+    return render(request, 'sale/return_form.html', {
         'customers': customers,
-        'products': products,
-        'page_title': 'New Sales Return',
-        'user_perms': get_user_permissions_context(request.user)
-    }
-    return render(request, 'sale/return_form.html', context)
+        'page_title': 'New B2B Credit Note / Sales Return',
+        'user_perms': get_user_permissions_context(request.user),
+    })
 
 
+@login_required
 @transaction.atomic
 def sales_return_delete(request, pk):
-    from wholesaleApp.models import SalesReturn, ProductBatch
-    from wholesaleApp.views.security_helpers import has_feature_access, log_activity
-    if not has_feature_access(request.user, 'sales_return_delete'):
-        messages.error(request, "Access Denied: You do not have permission to delete Sales Returns.")
-        return redirect('sales_return_list')
-    
-    s_return = get_object_or_404(SalesReturn, pk=pk)
+    from wholesaleApp.models.sales import SalesReturn, SalesReturnItem
     from wholesaleApp.models.financial_year import is_date_in_closed_fy
-    if is_date_in_closed_fy(s_return.return_date):
-        messages.error(request, "Action Denied: This return falls within a closed Financial Year and cannot be deleted.")
+    from wholesaleApp.views.security_helpers import has_feature_access, log_activity
+
+    if not has_feature_access(request.user, 'sales_return_delete'):
+        messages.error(request, "Access Denied: You do not have permission to void Credit Notes.")
         return redirect('sales_return_list')
-    customer = s_return.customer
-    
-    # Revert inventory stock restoration
-    for item in s_return.items.all().select_related('batch'):
-        batch = item.batch
-        batch.quantity = max(0, batch.quantity - item.quantity)
+
+    note = get_object_or_404(SalesReturn.objects.select_for_update(), pk=pk)
+    if is_date_in_closed_fy(note.return_date):
+        messages.error(request, "Credit Note is in a closed Financial Year and cannot be voided.")
+        return redirect('sales_return_list')
+    if note.gst_adjustment_allowed:
+        messages.error(request, "A GST-adjustable Credit Note cannot be deleted. Issue a documented corrective/contra document and follow your GST filing process.")
+        return redirect('sales_return_list')
+
+    customer = note.customer
+    for item in note.items.select_related('batch'):
+        batch = ProductBatch.objects.select_for_update().get(pk=item.batch_id)
+        physical_qty = item.quantity + item.free_quantity
+        if item.stock_disposition == 'SALEABLE':
+            if batch.quantity < physical_qty:
+                messages.error(request, f"{item.product.name}: returned stock has already moved. Credit Note cannot be voided safely.")
+                return redirect('sales_return_list')
+            batch.quantity -= physical_qty
+        elif item.stock_disposition == 'QUARANTINE':
+            if batch.quarantine_quantity < physical_qty:
+                messages.error(request, "Quarantine stock quantity has changed. Credit Note cannot be voided safely.")
+                return redirect('sales_return_list')
+            batch.quarantine_quantity -= physical_qty
+        elif item.stock_disposition == 'DAMAGED':
+            if batch.damaged_quantity < physical_qty:
+                messages.error(request, "Damaged stock quantity has changed. Credit Note cannot be voided safely.")
+                return redirect('sales_return_list')
+            batch.damaged_quantity -= physical_qty
+        elif item.stock_disposition == 'EXPIRED':
+            if batch.expired_quantity < physical_qty:
+                messages.error(request, "Expired stock quantity has changed. Credit Note cannot be voided safely.")
+                return redirect('sales_return_list')
+            batch.expired_quantity -= physical_qty
         batch.save()
-        
-    # Add amount back to customer balance (outstanding dues increase back)
-    customer.opening_balance += s_return.net_amount
-    customer.save()
-    
-    log_activity(
-        request,
-        action='DELETE',
-        model_name='SalesReturn',
-        object_id=s_return.id,
-        object_repr=s_return.return_number,
-        description=f"Deleted sales return from {customer.name} and adjusted stock"
-    )
-    
-    s_return.delete()
-    from wholesaleApp.utils.list_helpers import invalidate_list_cache
+
+    customer.opening_balance += note.net_amount
+    customer.save(update_fields=['opening_balance'])
+    number = note.return_number
+    log_activity(request, action='DELETE', model_name='SalesReturn', object_id=note.id,
+                 object_repr=number, description=f"Voided commercial Credit Note {number}.")
+    note.delete()
     invalidate_list_cache('product_batches')
-    invalidate_list_cache('cust_credit_notes')
-    messages.success(request, "Sales return deleted, stock reverted and customer balance adjusted.")
+    invalidate_list_cache('sales_invoices')
+    invalidate_list_cache('cust_outstanding_inv')
+    messages.success(request, f"Commercial Credit Note {number} voided and balances reversed.")
     return redirect('sales_return_list')
+
 
 
 def invoice_email_bulk(request):
