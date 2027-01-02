@@ -303,7 +303,11 @@
             <div class="col-6 col-md-2"><label class="cn-label">Return Qty</label><input type="number" name="quantity[]" class="form-control cn-field cn-qty" min="0" step="1" value="0" max="${line.remaining_quantity}"></div>
             <div class="col-6 col-md-2"><label class="cn-label">Free Qty</label><input type="number" name="free_quantity[]" class="form-control cn-field cn-free" min="0" step="1" value="0" max="${line.remaining_free_quantity}"></div>
             <div class="col-12 col-md-4"><label class="cn-label">Stock Condition</label><select name="stock_disposition[]" class="form-select cn-field cn-disposition"><option value="QUARANTINE">Quarantine / QC pending</option><option value="SALEABLE">Saleable after QC</option><option value="DAMAGED">Damaged</option><option value="EXPIRED">Expired</option></select></div>
-            <div class="col-12 col-md-4"><div class="form-check mb-2"><input class="form-check-input cn-qc" type="checkbox" name="qc_approved[]" value="on"><label class="form-check-label small">QC approved for saleable stock</label></div><div class="small text-muted">Billed rate: ${money(line.sale_rate)}</div></div>
+            <div class="col-12 col-md-4">
+                <input type="hidden" name="qc_approved[]" class="cn-qc-value" value="off">
+                <div class="form-check mb-2"><input class="form-check-input cn-qc-toggle" type="checkbox" value="on"><label class="form-check-label small">QC approved for saleable stock</label></div>
+                <div class="small text-muted">Billed rate: ${money(line.sale_rate)}</div>
+            </div>
         `;
         row.append(top, grid);
 
@@ -313,10 +317,17 @@
             disposition.querySelector('option[value="SALEABLE"]').disabled = true;
         }
         row.querySelectorAll('input').forEach(input => input.addEventListener('input', recalculatePreview));
+        const qcToggle = row.querySelector('.cn-qc-toggle');
+        const qcValue = row.querySelector('.cn-qc-value');
+        qcToggle.addEventListener('change', () => {
+            qcValue.value = qcToggle.checked ? 'on' : 'off';
+        });
         disposition.addEventListener('change', () => {
-            const qc = row.querySelector('.cn-qc');
-            qc.disabled = disposition.value !== 'SALEABLE';
-            if (disposition.value !== 'SALEABLE') qc.checked = false;
+            qcToggle.disabled = disposition.value !== 'SALEABLE';
+            if (disposition.value !== 'SALEABLE') {
+                qcToggle.checked = false;
+                qcValue.value = 'off';
+            }
             recalculatePreview();
         });
         return row;
@@ -432,7 +443,7 @@
             const billed = Number(row.querySelector('.cn-qty').value || 0);
             const free = Number(row.querySelector('.cn-free').value || 0);
             const disposition = row.querySelector('.cn-disposition').value;
-            const qc = row.querySelector('.cn-qc').checked;
+            const qc = row.querySelector('.cn-qc-toggle').checked;
             if (!Number.isInteger(billed) || !Number.isInteger(free) || billed < 0 || free < 0 ||
                 billed > Number(row.dataset.remaining) || free > Number(row.dataset.remainingFree)) {
                 event.preventDefault();
