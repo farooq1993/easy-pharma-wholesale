@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
+from django.db import IntegrityError, transaction
 import logging
 import os
 from wholesaleApp.models import SupplierMaster
@@ -233,6 +234,27 @@ def supplier_create(request):
                 'supplier_state_code': '',
             })
 
+        mobile = request.POST.get('mobile', '').strip()
+        is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.GET.get('json') == 'true'
+        existing_supplier = SupplierMaster.objects.filter(mobile=mobile).first()
+        if existing_supplier:
+            if existing_supplier.is_deleted:
+                message = (
+                    f"Mobile number {mobile} is already linked to deleted supplier "
+                    f'"{existing_supplier.name}". Restore or update that supplier instead.'
+                )
+                return JsonResponse({'status': 'error', 'code': 'mobile_reserved', 'message': message}, status=409) if is_ajax else redirect('supplier_list')
+            return JsonResponse({
+                'status': 'duplicate',
+                'code': 'mobile_exists',
+                'message': f'Supplier "{existing_supplier.name}" already exists with this mobile number.',
+                'id': existing_supplier.id,
+                'name': existing_supplier.name,
+                'mobile': existing_supplier.mobile,
+                'state_code': existing_supplier.state_code,
+                'is_out_state': existing_supplier.is_out_state,
+            }, status=409) if is_ajax else redirect('supplier_list')
+
         supplier = SupplierMaster(
             name=request.POST['name'],
             mobile=request.POST['mobile'],
@@ -253,7 +275,32 @@ def supplier_create(request):
             is_out_state=is_out_state,
             created_by=request.user if request.user.is_authenticated else None
         )
-        supplier.save()
+        try:
+            with transaction.atomic():
+                supplier.save()
+        except IntegrityError:
+            # Protect against two requests creating the same tenant/mobile simultaneously.
+            existing_supplier = SupplierMaster.objects.filter(mobile=mobile, is_deleted=False).first()
+            if is_ajax and existing_supplier:
+                return JsonResponse({
+                    'status': 'duplicate',
+                    'code': 'mobile_exists',
+                    'message': f'Supplier "{existing_supplier.name}" already exists with this mobile number.',
+                    'id': existing_supplier.id,
+                    'name': existing_supplier.name,
+                    'mobile': existing_supplier.mobile,
+                    'state_code': existing_supplier.state_code,
+                    'is_out_state': existing_supplier.is_out_state,
+                }, status=409)
+            if is_ajax:
+                return JsonResponse({
+                    'status': 'error',
+                    'code': 'supplier_save_conflict',
+                    'message': 'A supplier with these details already exists. Refresh the supplier list and try again.',
+                }, status=409)
+            messages.error(request, 'A supplier with this mobile number already exists.')
+            return redirect('supplier_list')
+
         log_activity(request, "CREATE", "SupplierMaster", supplier.name, object_id=supplier.id, description=f"Supplier '{supplier.name}' (Mobile: {supplier.mobile}) created.")
         from wholesaleApp.utils.list_helpers import invalidate_list_cache
         invalidate_list_cache('suppliers')
