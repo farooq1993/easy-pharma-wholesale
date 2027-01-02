@@ -33,7 +33,7 @@
 <td><div class="fw-semibold">{{ order.po_number }}</div><small class="text-muted">{{ order.po_date|date:"d M Y" }}</small></td>
 <td>{{ order.supplier.name }}</td>
 <td><span class="badge bg-light text-dark border">{{ order.item_count }} item(s)</span></td>
-<td>{% if order.status == 'Completed' %}<span class="badge bg-success">Completed</span>{% elif order.status == 'Sent' %}<span class="badge bg-primary">Sent</span>{% elif order.status == 'Cancelled' %}<span class="badge bg-danger">Cancelled</span>{% else %}<span class="badge bg-secondary">Draft</span>{% endif %}</td>
+<td>{% if order.status == 'Completed' %}<span class="badge bg-success">Completed</span>{% elif order.status == 'Partially Received' %}<span class="badge bg-warning text-dark">Partially Received</span>{% elif order.status == 'Sent' %}<span class="badge bg-primary">Sent</span>{% elif order.status == 'Cancelled' %}<span class="badge bg-danger">Cancelled</span>{% else %}<span class="badge bg-secondary">Draft</span>{% endif %}</td>
 <td class="text-end fw-semibold">₹{{ order.net_amount|floatformat:2 }}</td>
 <td>{{ order.created_by.username|default:"-" }}</td>
 <td><div class="d-flex justify-content-end flex-wrap gap-1">
