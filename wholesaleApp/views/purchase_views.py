@@ -1174,11 +1174,28 @@ def scan_purchase_bill(request):
                     if not isinstance(item, dict):
                         continue
 
-                    purchase_rate = safe_float(
-                        item.get("purchase_price")
-                        or item.get("purchase_rate"),
-                        0.0
+                    # Gemini may return the printed purchase value under
+                    # different invoice-column aliases (Pur Rate, PTR, Net Rate).
+                    # Prefer the explicit purchase-rate fields, then the common
+                    # pharmacy invoice aliases. Never derive this from MRP.
+                    raw_purchase_rate = next(
+                        (
+                            item.get(key)
+                            for key in (
+                                "purchase_rate",
+                                "purchase_price",
+                                "pur_rate",
+                                "purchaseRate",
+                                "ptr",
+                                "net_rate",
+                                "pts",
+                                "rate",
+                            )
+                            if item.get(key) not in (None, "")
+                        ),
+                        None
                     )
+                    purchase_rate = safe_float(raw_purchase_rate, 0.0)
 
                     mrp = safe_float(
                         item.get("mrp"),
