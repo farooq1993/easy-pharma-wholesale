@@ -367,7 +367,11 @@ def purchase_entry_create(request):
         'companies': companies,
         'product_types': product_types,
         'page_title': 'Add Purchase Entry (Supplier Bill)',
-        'user_perms': get_user_permissions_context(request.user)
+        'user_perms': get_user_permissions_context(request.user),
+        'can_view_sensitive_pricing': bool(
+            request.user.is_superuser or
+            (hasattr(request.user, 'profile') and request.user.profile.is_tenant_admin)
+        )
     }
     return render(request, 'purchase/entry_form.html', context)
 
@@ -558,7 +562,11 @@ def purchase_entry_edit(request, pk):
         **_supplier_state_context(request, suppliers),
         'products': products,
         'page_title': f'Edit Purchase Entry {entry.invoice_number}',
-        'user_perms': get_user_permissions_context(request.user)
+        'user_perms': get_user_permissions_context(request.user),
+        'can_view_sensitive_pricing': bool(
+            request.user.is_superuser or
+            (hasattr(request.user, 'profile') and request.user.profile.is_tenant_admin)
+        )
     }
     return render(request, 'purchase/entry_edit.html', context)
 
