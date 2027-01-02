@@ -1,5 +1,4 @@
 from django.db import migrations, models
-import wholesaleApp.models.purchase
 
 
 class Migration(migrations.Migration):
@@ -11,12 +10,17 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="purchaseentry",
-            name="bill_attachment",
-            field=models.FileField(
-                blank=True,
-                null=True,
-                upload_to=wholesaleApp.models.purchase.purchase_bill_upload_path,
-                verbose_name="Supplier Bill Photo / PDF",
-            ),
+            name="bill_attachment_data",
+            field=models.BinaryField(blank=True, null=True, verbose_name="Supplier Bill Data"),
+        ),
+        migrations.AddField(
+            model_name="purchaseentry",
+            name="bill_attachment_name",
+            field=models.CharField(blank=True, default="", max_length=255),
+        ),
+        migrations.AddField(
+            model_name="purchaseentry",
+            name="bill_attachment_content_type",
+            field=models.CharField(blank=True, default="", max_length=100),
         ),
     ]
