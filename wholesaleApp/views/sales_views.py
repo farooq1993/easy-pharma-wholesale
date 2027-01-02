@@ -1359,11 +1359,11 @@ def invoice_email_bulk(request):
 
 @login_required
 def delivery_management(request):
-    """View to track pending bills/orders, assign them to delivery boys/salesmen, and update delivery status."""
+    """Show all sales bills created for today and allow authorized staff to complete/cancel delivery."""
+    from django.utils import timezone
     from wholesaleApp.views.security_helpers import has_feature_access, get_user_permissions_context, log_activity
     from django.contrib.auth.models import User
-    from wholesaleApp.models import AreaMaster
-    
+
     if not has_feature_access(request.user, 'sales_view'):
         messages.error(request, "Access Denied: You do not have permission to access Delivery Management.")
         return redirect('home')
@@ -1373,67 +1373,51 @@ def delivery_management(request):
         messages.error(request, "No active Tenant/Firm detected.")
         return redirect('home')
 
-    # Fetch active delivery boys, salesmen, and MRs for assignment
+    today = timezone.localdate()
     delivery_staff = User.objects.filter(
         profile__tenant=tenant,
         profile__role__in=['Delivery Boy', 'Salesman', 'MR']
-    ).select_related('profile')
-
-    areas = AreaMaster.objects.all()
-
-    # GET filters
+    ).select_related('profile').order_by('username')
+    areas = AreaMaster.objects.all().order_by('city', 'area_name')
     selected_area = request.GET.get('area', '')
     selected_staff = request.GET.get('staff', '')
+    selected_status = request.GET.get('status', '')
 
-    unassigned_invoices = SalesInvoice.objects.filter(status='Pending', assigned_delivery_boy__isnull=True)
-    assigned_invoices = SalesInvoice.objects.filter(status='Pending', assigned_delivery_boy__isnull=False).select_related('assigned_delivery_boy')
+    # Show every invoice for the current business date, not only Pending bills.
+    orders = SalesInvoice.objects.filter(
+        tenant=tenant,
+        invoice_date=today
+    ).select_related('customer', 'customer__area', 'assigned_delivery_boy', 'assigned_delivery_boy__profile')
 
     if selected_area:
-        unassigned_invoices = unassigned_invoices.filter(customer__area_id=selected_area)
-        assigned_invoices = assigned_invoices.filter(customer__area_id=selected_area)
+        orders = orders.filter(customer__area_id=selected_area)
     if selected_staff:
-        assigned_invoices = assigned_invoices.filter(assigned_delivery_boy_id=selected_staff)
+        orders = orders.filter(assigned_delivery_boy_id=selected_staff)
+    if selected_status in ['Pending', 'Delivered', 'Cancelled']:
+        orders = orders.filter(status=selected_status)
 
     if request.method == 'POST':
         action = request.POST.get('action')
-        
-        if action == 'assign':
-            invoice_ids = request.POST.getlist('invoice_ids')
-            staff_id = request.POST.get('delivery_staff')
-            
-            if invoice_ids and staff_id:
-                try:
-                    staff_user = User.objects.get(id=staff_id, profile__tenant=tenant)
-                    SalesInvoice.objects.filter(id__in=invoice_ids).update(assigned_delivery_boy=staff_user)
-                    messages.success(request, f"Successfully assigned {len(invoice_ids)} order(s) to {staff_user.username}.")
-                    
-                    try:
-                        log_activity(
-                            request,
-                            action='ASSIGN_DELIVERY',
-                            model_name='SalesInvoice',
-                            description=f"Assigned {len(invoice_ids)} invoices to delivery user: {staff_user.username}"
-                        )
-                    except Exception:
-                        pass
-                except User.DoesNotExist:
-                    messages.error(request, "Selected staff user not found or does not belong to this tenant.")
-            else:
-                messages.warning(request, "Please select both invoices and a staff member.")
-                
-        elif action == 'update_status':
-            invoice_id = request.POST.get('invoice_id')
+        invoice_id = request.POST.get('invoice_id')
+
+        if action == 'update_status' and invoice_id:
             new_status = request.POST.get('new_status')
-            
-            if invoice_id and new_status in ['Pending', 'Delivered', 'Cancelled']:
-                try:
-                    invoice = SalesInvoice.objects.get(id=invoice_id)
+            if new_status not in ['Delivered', 'Cancelled']:
+                messages.error(request, "Invalid delivery status.")
+            else:
+                invoice = get_object_or_404(
+                    SalesInvoice.objects.select_for_update() if False else SalesInvoice.objects,
+                    id=invoice_id,
+                    tenant=tenant,
+                    invoice_date=today,
+                )
+                if invoice.status != 'Pending':
+                    messages.warning(request, f"Bill {invoice.invoice_number} is already {invoice.status.lower()}.")
+                else:
                     old_status = invoice.status
                     invoice.status = new_status
-                    invoice.save()
-                    
-                    messages.success(request, f"Order {invoice.invoice_number} marked as {new_status}.")
-                    
+                    invoice.save(update_fields=['status'])
+                    messages.success(request, f"Bill {invoice.invoice_number} marked as {new_status}.")
                     try:
                         log_activity(
                             request,
@@ -1441,23 +1425,32 @@ def delivery_management(request):
                             model_name='SalesInvoice',
                             object_id=invoice.id,
                             object_repr=invoice.invoice_number,
-                            description=f"Updated invoice status from {old_status} to {new_status}."
+                            description=f"Updated today's delivery status from {old_status} to {new_status}."
                         )
                     except Exception:
                         pass
-                except SalesInvoice.DoesNotExist:
-                    messages.error(request, "Order not found.")
-                    
+        elif action == 'assign' and invoice_id:
+            staff_id = request.POST.get('delivery_staff')
+            try:
+                staff_user = User.objects.get(id=staff_id, profile__tenant=tenant)
+                invoice = get_object_or_404(SalesInvoice, id=invoice_id, tenant=tenant, invoice_date=today, status='Pending')
+                invoice.assigned_delivery_boy = staff_user
+                invoice.save(update_fields=['assigned_delivery_boy'])
+                messages.success(request, f"Bill {invoice.invoice_number} assigned to {staff_user.username}.")
+            except User.DoesNotExist:
+                messages.error(request, "Selected staff member does not belong to this firm.")
+
         return redirect(request.get_full_path())
 
     context = {
-        'unassigned_invoices': unassigned_invoices.order_by('invoice_date', 'id').select_related('customer__area'),
-        'assigned_invoices': assigned_invoices.order_by('invoice_date', 'id').select_related('customer__area'),
+        'orders': orders.order_by('status', 'invoice_date', 'id'),
         'delivery_staff': delivery_staff,
         'areas': areas,
         'selected_area': selected_area,
         'selected_staff': selected_staff,
+        'selected_status': selected_status,
+        'today': today,
         'page_title': 'Delivery Management',
-        'user_perms': get_user_permissions_context(request.user)
+        'user_perms': get_user_permissions_context(request.user),
     }
     return render(request, 'sale/delivery_management.html', context)
