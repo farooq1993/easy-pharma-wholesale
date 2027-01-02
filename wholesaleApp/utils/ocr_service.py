@@ -100,9 +100,9 @@ Schema:
     }
 
     last_error = "Gemini did not return a response."
-    # Flash-Lite is the low-latency first choice for invoice extraction.
-    # Use the larger Flash model only when the requested model is unavailable.
-    model_names = ["gemini-3.5-flash-lite"]
+    # Try the fast extraction model first, then a stronger Flash fallback
+    # when Google reports temporary capacity pressure or the model is unavailable.
+    model_names = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
     started_at = time.perf_counter()
 
     with requests.Session() as session:
@@ -111,9 +111,9 @@ Schema:
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{model_name}:generateContent"
             )
-            # Retry transient capacity/network errors once; do not wait through
-            # repeated retries or run both models for an overload response.
-            for attempt in range(2):
+            # Retry transient capacity/network errors with bounded exponential
+            # backoff. If this model remains overloaded, continue to fallback.
+            for attempt in range(3):
                 try:
                     response = session.post(
                         url,
@@ -156,11 +156,15 @@ Schema:
                     # A model-not-found response can fall through to the
                     # larger Flash model. Capacity/rate-limit errors should
                     # not trigger a second model request.
-                    if response.status_code == 404 and model_index == 0:
+                    if response.status_code == 404:
                         break
-                    if response.status_code in (408, 429, 500, 502, 503, 504) and attempt == 0:
-                        time.sleep(1)
-                        continue
+                    if response.status_code in (408, 429, 500, 502, 503, 504):
+                        if attempt < 2:
+                            time.sleep(1.5 * (2 ** attempt))
+                            continue
+                        # Capacity errors on the primary model should try fallback.
+                        if model_index < len(model_names) - 1:
+                            break
                     raise RuntimeError(last_error)
 
                 except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
