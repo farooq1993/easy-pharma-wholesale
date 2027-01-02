@@ -1,31 +1,12 @@
-from django.db import migrations, models
+from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
+    # The fields in this migration were already added by 0059 as part of
+    # the complete credit-note schema. Keep this migration as a no-op so
+    # databases that have recorded 0060 in test environments remain aligned.
     dependencies = [
         ("wholesaleApp", "0059_gst_credit_note_workflow"),
     ]
 
-    operations = [
-        migrations.AddField(
-            model_name="productbatch",
-            name="quarantine_quantity",
-            field=models.DecimalField(decimal_places=4, default=0, max_digits=12, verbose_name="Returned Stock in Quarantine"),
-        ),
-        migrations.AddField(
-            model_name="productbatch",
-            name="damaged_quantity",
-            field=models.DecimalField(decimal_places=4, default=0, max_digits=12, verbose_name="Damaged Returned Stock"),
-        ),
-        migrations.AddField(
-            model_name="productbatch",
-            name="expired_quantity",
-            field=models.DecimalField(decimal_places=4, default=0, max_digits=12, verbose_name="Expired Returned Stock"),
-        ),
-        migrations.AddField(
-            model_name="salesreturnitem",
-            name="qc_approved",
-            field=models.BooleanField(default=False, verbose_name="QC Approved for Saleable Stock"),
-        ),
-    ]
+    operations = []
