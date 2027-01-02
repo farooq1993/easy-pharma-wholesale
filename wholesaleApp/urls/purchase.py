@@ -2,6 +2,8 @@ from django.urls import path
 from wholesaleApp.views.purchase_views import (
     po_list,
     po_create,
+    po_receive,
+    po_mark_sent,
     po_email_send,
     purchase_entry_list,
     purchase_entry_create,
@@ -26,6 +28,8 @@ urlpatterns = [
     # Purchase Orders
     path('purchase/order/list/', po_list, name='po_list'),
     path('purchase/order/create/', po_create, name='po_create'),
+    path('purchase/order/<int:pk>/receive/', po_receive, name='po_receive'),
+    path('purchase/order/<int:pk>/mark-sent/', po_mark_sent, name='po_mark_sent'),
     path('purchase/order/<int:pk>/email/', po_email_send, name='po_email_send'),
 
     # Purchase Entries
