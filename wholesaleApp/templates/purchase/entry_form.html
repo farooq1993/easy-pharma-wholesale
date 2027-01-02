@@ -1399,6 +1399,7 @@
         document.getElementById("entryExpiry").value = expiryMask;
         document.getElementById("entryQty").value = qty;
         document.getElementById("entryFree").value = freeQty;
+        document.getElementById("entryPurchaseUnit").value = row.querySelector("input[name='purchase_unit[]']")?.value || "STRIP";
         document.getElementById("entryFreeUnit").value = freeUnit;
         document.getElementById("entryPrate").value = prate;
         document.getElementById("entryDiscPct").value = discPct;
