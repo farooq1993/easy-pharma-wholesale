@@ -111,28 +111,25 @@ WSGI_APPLICATION = 'easyPharma_wholesale.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-# Check if we are running in production
-IS_PRODUCTION = (
-    os.environ.get('ENVIRONMENT') == 'production' or
-    os.environ.get('DJANGO_ENV') == 'production' or
-    IS_VERCEL
-)
+# Database configuration
+# If DATABASE_URL / POSTGRES_URL is present, use PostgreSQL in both local
+# development and production. This lets local migrations target Neon when
+# the developer explicitly configures the Neon URL in .env.
+db_url = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
 
-if IS_PRODUCTION:
-    # Use Neon DB / PostgreSQL database URL in production
-    db_url = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
-    if db_url:
-        DATABASES = {
-            'default': dj_database_url.config(
-                default=db_url,
-                conn_max_age=600,
-                ssl_require=True
-            )
-        }
-    else:
-        raise ImproperlyConfigured(
-            'DATABASE_URL must be set in production; Vercel SQLite is not persistent.'
+if db_url:
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=db_url,
+            conn_max_age=60,
+            conn_health_checks=True,
+            ssl_require=True,
         )
+    }
+elif IS_PRODUCTION:
+    raise ImproperlyConfigured(
+        'DATABASE_URL must be set in production; Vercel SQLite is not persistent.'
+    )
 else:
     DATABASES = {
         'default': {
@@ -140,6 +137,7 @@ else:
             'NAME': BASE_DIR / 'db.sqlite3',
         }
     }
+
 # Caching Configuration (Redis with LocMemCache Fallback)
 REDIS_URL = os.environ.get('REDIS_URL', '')
 
