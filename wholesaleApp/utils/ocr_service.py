@@ -44,8 +44,19 @@ You are an expert Indian pharmacy wholesale purchase-invoice extraction system.
 Read the entire supplied invoice image/PDF carefully. Return only valid JSON.
 Never invent, estimate, infer or fill missing values. Use null when unreadable or absent.
 Keep every product row aligned horizontally: product, packing, HSN, MRP, batch,
-expiry, quantity, free quantity, PTR, PTS, discount, GST rate, GST amount,
-net rate and line amount must belong to the same printed row.
+expiry, quantity, free quantity, PTR, PTS, purchase rate, discount, GST rate,
+GST amount, net rate and line amount must belong to the same printed row.
+IMPORTANT RATE EXTRACTION:
+- Read the actual numeric value printed in columns labelled "Pur Rate",
+  "Purchase Rate", "Purchase Price" or "Rate" into purchase_rate.
+- If the invoice has a PTR column, copy that exact value into ptr. If it has
+  a PTS column, copy that exact value into pts. Do not swap PTR and PTS.
+- If a separate Net Rate is printed, copy it into net_rate; do not replace
+  purchase_rate with MRP or invent a rate.
+- Never leave purchase_rate null when a clearly visible Pur Rate/Purchase
+  Rate/Purchase Price/Rate value exists in that row.
+- Do not calculate purchase_rate from MRP, discount, PTR or PTS. Extract the
+  printed values independently and preserve decimals exactly.
 Extract:
 supplier_name, supplier_address, supplier_gstin, supplier_phone,
 party_name (buyer/customer), party_address, party_gstin,
