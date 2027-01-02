@@ -213,7 +213,7 @@
         <span class="bill-keys text-muted small"><kbd>F2</kbd> New row &nbsp; <kbd>Enter</kbd> Next &nbsp; <kbd>F4</kbd> Add new</span>
     </div>
     <div class="card-body">
-        <form method="POST" id="invoiceForm">
+        <form method="POST" id="invoiceForm" data-keep-form>
             {% csrf_token %}
             
             {% if request.tenant.business_mode == 'Dual' %}

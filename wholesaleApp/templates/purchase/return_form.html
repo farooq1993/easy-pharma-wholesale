@@ -90,7 +90,7 @@
     </div>
 
     <div class="col-12">
-        <form method="POST" id="purchaseReturnForm" onsubmit="return validateReturnFormSubmission(event)">
+        <form method="POST" id="purchaseReturnForm" onsubmit="return validateReturnFormSubmission(event)" data-keep-form>
             {% csrf_token %}
             
             <!-- MASTER DETAILS CARD -->

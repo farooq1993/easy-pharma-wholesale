@@ -117,7 +117,7 @@
 </script>
 
 <div class="container-fluid px-0">
-    <form method="POST" id="entryForm" enctype="multipart/form-data">
+    <form method="POST" id="entryForm" enctype="multipart/form-data" data-keep-form>
         {% csrf_token %}
 
         <!-- Top Header Action Buttons -->
@@ -1528,6 +1528,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
     // Form submission validation & Confirmation Modal
     let isDirectSubmit = false;
+    // A rejected save must ask for confirmation again.
+    document.getElementById("entryForm").addEventListener("keepform:failed", () => { isDirectSubmit = false; });
 
     function openSaveConfirmModal() {
         if (isDuplicateInvoice) {

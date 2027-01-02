@@ -8,7 +8,7 @@
 {% include 'sale/_tabs.html' %}
 <div class="row">
     <div class="col-12">
-        <form method="POST" id="salesReturnForm">
+        <form method="POST" id="salesReturnForm" data-keep-form>
             {% csrf_token %}
             
             <!-- Master Info Card -->

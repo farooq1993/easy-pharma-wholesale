@@ -239,7 +239,7 @@
     </div>
 </div>
 
-<form method="POST" id="invoiceForm">
+<form method="POST" id="invoiceForm" data-keep-form>
             {% csrf_token %}
             
             {% if request.tenant.business_mode == 'Dual' %}

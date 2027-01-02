@@ -2858,3 +2858,32 @@ class PharmaValidationTests(TenantAwareTestCase):
             'credit_limit': '0', 'credit_days': '0'})
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.name, 'Renamed')
+
+
+class KeepFormOnErrorTests(TenantAwareTestCase):
+    def setUp(self):
+        super().setUp()
+        self.user = User.objects.create_superuser(username="keeper", password="password123")
+        self.user.profile.tenant = self.tenant
+        self.user.profile.save()
+        self.client.force_login(self.user)
+
+    def post(self, **data):
+        return self.client.post(reverse('supplier_payment_create'), data, HTTP_X_KEEP_FORM='1')
+
+    def test_rejected_save_returns_the_error_and_success_returns_the_next_page(self):
+        supplier = SupplierMaster.objects.create(name="Dist", mobile="9876500002", city="Pune", state="MH")
+        response = self.post(supplier=supplier.id, payment_date='2026-07-13', amount='-5')
+        self.assertEqual(len(response.json()['errors']), 1)
+        # The message was shown already, so it is not repeated on the next page.
+        page = self.client.get(reverse('supplier_payment_list'))
+        self.assertEqual(list(page.context['messages']), [])
+
+        response = self.post(supplier=supplier.id, payment_date='2026-07-13', amount='5')
+        self.assertEqual(response.json(), {'redirect': reverse('supplier_payment_list')})
+        page = self.client.get(reverse('supplier_payment_list'))
+        self.assertEqual(len(page.context['messages']), 1)
+
+    def test_normal_posts_are_unchanged(self):
+        response = self.client.post(reverse('supplier_payment_create'), {'payment_date': '2026-07-13'})
+        self.assertEqual(response.status_code, 302)

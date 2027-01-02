@@ -1,0 +1,81 @@
+<!-- Forms marked data-keep-form stay filled when the server rejects a save. -->
+<script>
+(function () {
+    const buttonsBefore = new WeakMap();
+
+    const snapshot = form => {
+        const buttons = [...form.querySelectorAll('button'), ...document.querySelectorAll('.modal button')];
+        buttonsBefore.set(form, buttons.map(b => [b, b.innerHTML, b.disabled]));
+    };
+
+    function showErrors(messages) {
+        let box = document.getElementById('keepFormErrors');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'keepFormErrors';
+            box.className = 'alert alert-danger alert-dismissible shadow position-fixed start-50 translate-middle-x';
+            box.setAttribute('role', 'alert');
+            box.style.cssText = 'top:82px;z-index:2100;width:min(640px,92vw);max-height:50vh;overflow:auto';
+            document.body.appendChild(box);
+        }
+        box.replaceChildren(...messages.map(text => {
+            const line = document.createElement('div');
+            line.textContent = text;
+            return line;
+        }));
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn-close';
+        close.setAttribute('aria-label', 'Close');
+        close.onclick = () => box.remove();
+        box.appendChild(close);
+    }
+
+    function restore(form) {
+        (buttonsBefore.get(form) || []).forEach(([button, html, disabled]) => {
+            button.innerHTML = html;
+            button.disabled = disabled;
+            delete button.dataset.submitting;
+        });
+        if (document.querySelector('#saleLoadingOverlay.is-visible') && typeof hideSaleLoader === 'function') hideSaleLoader();
+        if (window.bootstrap) {
+            document.querySelectorAll('.modal.show').forEach(m => bootstrap.Modal.getOrCreateInstance(m).hide());
+        }
+        form.dispatchEvent(new CustomEvent('keepform:failed'));
+    }
+
+    async function send(form, submitter) {
+        if (form.dataset.sending) return;
+        form.dataset.sending = '1';
+        document.getElementById('keepFormErrors')?.remove();
+        const body = new FormData(form);
+        if (submitter && submitter.name) body.append(submitter.name, submitter.value);
+        let errors;
+        try {
+            const response = await fetch(form.getAttribute('action') || location.href, {
+                method: 'POST', body, headers: { 'X-Keep-Form': '1' }
+            });
+            const data = (response.headers.get('content-type') || '').includes('json') ? await response.json() : {};
+            if (data.redirect) { location.assign(data.redirect); return; }
+            errors = data.errors || ['Could not save (error ' + response.status + '). Your entries are still here.'];
+        } catch (error) {
+            errors = ['Could not reach the server. Check the connection; your entries are still here.'];
+        }
+        delete form.dataset.sending;
+        restore(form);
+        showErrors(errors);
+    }
+
+    document.querySelectorAll('form[data-keep-form]').forEach(form => {
+        // Remember the buttons before page scripts switch them to "Saving...".
+        form.addEventListener('submit', () => snapshot(form), true);
+        window.addEventListener('submit', event => {
+            if (event.target !== form || event.defaultPrevented) return;
+            event.preventDefault();
+            send(form, event.submitter);
+        });
+        // form.submit() skips the submit event, so route it here too.
+        form.submit = () => { if (!buttonsBefore.has(form)) snapshot(form); send(form); };
+    });
+})();
+</script>

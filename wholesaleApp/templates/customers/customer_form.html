@@ -30,7 +30,7 @@
         <a href="{% url 'customer_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
     </div>
     <div class="sx-card cf-card">
-                <form method="POST" id="customerForm">
+                <form method="POST" id="customerForm" data-keep-form>
                     {% csrf_token %}
 
                     <fieldset class="cf-section">

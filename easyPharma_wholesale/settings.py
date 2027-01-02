@@ -84,6 +84,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'wholesaleApp.middleware.TenantMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'wholesaleApp.middleware.KeepFormOnErrorMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

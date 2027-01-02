@@ -1,3 +1,6 @@
+from django.contrib.messages import constants as message_levels
+from django.contrib.messages import get_messages
+from django.http import JsonResponse
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
@@ -60,3 +63,33 @@ class TenantMiddleware:
             return self.get_response(request)
         finally:
             set_current_tenant(previous_tenant)
+
+
+class KeepFormOnErrorMiddleware:
+    """Keep a filled form on screen when the server rejects it.
+
+    Forms marked ``data-keep-form`` are posted in the background with the
+    ``X-Keep-Form`` header. A rejected save then returns only the error text, so
+    the page does not reload and nothing the user typed is lost.
+    Must be listed after ``MessageMiddleware``.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.method != 'POST' or request.headers.get('X-Keep-Form') != '1':
+            return response
+
+        storage = get_messages(request)
+        queued = getattr(storage, '_queued_messages', [])  # added by this request
+        errors = [str(m) for m in queued if m.level >= message_levels.ERROR]
+        saved = any(m.level == message_levels.SUCCESS for m in queued)
+        if errors and not saved:
+            # Shown on this page now, so do not repeat them on the next one.
+            queued[:] = [m for m in queued if m.level < message_levels.ERROR]
+            return JsonResponse({'errors': errors})
+        if response.status_code in (301, 302, 303):
+            return JsonResponse({'redirect': response['Location']})
+        return response
