@@ -18,6 +18,11 @@ class SalesInvoice(TenantModel):
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Discount (₹)")
     gst_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="GST Amount (₹)")
     cn_adjusted = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Credit Note Adjusted (₹)")
+    supplier_gstin_snapshot = models.CharField(max_length=15, blank=True, default="")
+    customer_gstin_snapshot = models.CharField(max_length=15, blank=True, default="")
+    supplier_state_code_snapshot = models.CharField(max_length=2, blank=True, default="")
+    recipient_state_code_snapshot = models.CharField(max_length=2, blank=True, default="")
+
     net_amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Net Amount Receivable (₹)")
     
     eway_bill = models.CharField(max_length=50, blank=True, null=True, verbose_name="E-Way Bill Number")
