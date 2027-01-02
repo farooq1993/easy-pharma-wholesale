@@ -223,15 +223,29 @@
             }
         }
         function chooseProduct(product, moveToQty) {
+            const previousProductId = hiddenProduct.value;
+            if (previousProductId && previousProductId !== String(product.id)) {
+                rate.value = '';
+                rate.dataset.rateManual = 'false';
+                rate.dataset.rateSource = '';
+                rateHint.textContent = '';
+            }
             hiddenProduct.value = String(product.id);
             search.value = product.name + (product.pack_size ? ' (' + product.pack_size + ')' : '');
             selectedHint.textContent = '✓ Medicine selected';
             closeOptions();
+            loadSupplierLastPurchase(row);
             recalculate();
             if (moveToQty) focusField(qty);
         }
         search.addEventListener('focus', () => renderOptions());
         search.addEventListener('input', () => {
+            if (hiddenProduct.value) {
+                rate.value = '';
+                rate.dataset.rateManual = 'false';
+                rate.dataset.rateSource = '';
+                rateHint.textContent = '';
+            }
             hiddenProduct.value = '';
             selectedHint.textContent = '';
             renderOptions();
@@ -284,6 +298,10 @@
         rate.min = '0'; rate.step = '0.01'; rate.required = true; rate.inputMode = 'decimal';
         rate.placeholder = '0.00'; rate.value = data.expected_rate || '';
         rate.setAttribute('aria-label', 'Expected purchase rate per pack');
+        const rateHint = document.createElement('div');
+        rateHint.className = 'po-rate-history small text-muted mt-1';
+        rateHint.setAttribute('aria-live', 'polite');
+        rateHint.textContent = 'Select a supplier and medicine to view the last purchase rate.';
 
         const totalCell = document.createElement('td');
         totalCell.className = 'text-end fw-semibold po-line-total';
@@ -308,12 +326,21 @@
 
         productCell.appendChild(picker);
         qtyCell.appendChild(qty);
-        rateCell.appendChild(rate);
+        rateCell.append(rate, rateHint);
         actionCell.appendChild(remove);
         row.append(productCell, qtyCell, rateCell, totalCell, actionCell);
         body.appendChild(row);
 
-        [qty, rate].forEach(input => input.addEventListener('input', recalculate));
+        qty.addEventListener('input', recalculate);
+        rate.addEventListener('input', () => {
+            rate.dataset.rateManual = 'true';
+            rate.dataset.rateSource = 'manual';
+            recalculate();
+        });
+        if (data.expected_rate !== undefined && data.expected_rate !== '') {
+            rate.dataset.rateManual = 'true';
+            rate.dataset.rateSource = 'manual';
+        }
         rate.addEventListener('keydown', event => {
             if (event.key === 'Enter' && event.shiftKey) {
                 event.preventDefault();
@@ -335,6 +362,82 @@
         if (focusNew) requestAnimationFrame(() => focusField(search));
         return row;
     }
+
+    const lastPurchaseRateCache = new Map();
+
+    async function loadSupplierLastPurchase(row) {
+        const supplierId = document.getElementById('poSupplier').value;
+        const productId = row.querySelector('.po-product-id')?.value;
+        const rate = row.querySelector('.po-rate');
+        const hint = row.querySelector('.po-rate-history');
+        if (!rate || !hint) return;
+
+        const requestToken = String((Number(row.dataset.rateLookupToken) || 0) + 1);
+        row.dataset.rateLookupToken = requestToken;
+
+        if (!supplierId || !productId) {
+            hint.textContent = supplierId ? 'Select a medicine to view supplier history.' : 'Select a supplier to view its last purchase rate.';
+            if (rate.dataset.rateSource === 'supplier-history' && rate.dataset.rateManual !== 'true') {
+                rate.value = '';
+                rate.dataset.rateSource = '';
+                recalculate();
+            }
+            return;
+        }
+
+        const cacheKey = supplierId + ':' + productId;
+        hint.textContent = 'Checking this supplier’s last purchase...';
+        try {
+            let data = lastPurchaseRateCache.get(cacheKey);
+            if (!data) {
+                const params = new URLSearchParams({supplier_id: supplierId, product_id: productId});
+                const response = await fetch('/api/purchase-order/last-purchase-rate/?' + params.toString(), {
+                    headers: {'X-Requested-With': 'XMLHttpRequest'}
+                });
+                if (!response.ok) throw new Error('History request failed: ' + response.status);
+                data = await response.json();
+                lastPurchaseRateCache.set(cacheKey, data);
+            }
+
+            if (!row.isConnected || row.dataset.rateLookupToken !== requestToken ||
+                document.getElementById('poSupplier').value !== supplierId ||
+                row.querySelector('.po-product-id')?.value !== productId) return;
+
+            if (data.found) {
+                const invoiceDate = data.invoice_date
+                    ? new Date(data.invoice_date + 'T00:00:00').toLocaleDateString('en-IN', {day:'2-digit', month:'short', year:'numeric'})
+                    : 'Date unavailable';
+                const invoiceRef = data.invoice_number ? ' · Bill ' + data.invoice_number : '';
+                const unit = data.purchase_unit ? ' / ' + data.purchase_unit : '';
+                hint.textContent = 'Last from this supplier: ₹' + Number(data.purchase_rate).toFixed(2) + unit +
+                    ' · ' + invoiceDate + invoiceRef;
+                if (rate.dataset.rateManual !== 'true' &&
+                    (!rate.value || rate.dataset.rateSource === 'supplier-history')) {
+                    rate.value = Number(data.purchase_rate).toFixed(2);
+                    rate.dataset.rateSource = 'supplier-history';
+                    recalculate();
+                }
+            } else {
+                hint.textContent = data.message || 'No previous purchase from this supplier.';
+                if (rate.dataset.rateSource === 'supplier-history' && rate.dataset.rateManual !== 'true') {
+                    rate.value = '';
+                    rate.dataset.rateSource = '';
+                    recalculate();
+                }
+            }
+        } catch (error) {
+            console.warn('Unable to load supplier purchase history:', error);
+            if (row.isConnected && row.dataset.rateLookupToken === requestToken) {
+                hint.textContent = 'Could not load supplier history. You can enter the expected rate manually.';
+            }
+        }
+    }
+
+    function refreshVisibleRowRates() {
+        body.querySelectorAll('tr').forEach(row => loadSupplierLastPurchase(row));
+    }
+
+    document.getElementById('poSupplier').addEventListener('change', refreshVisibleRowRates);
 
     function recalculate() {
         let total = 0, count = 0;
@@ -378,6 +481,7 @@
     }
 
     document.getElementById('addRowBtn').addEventListener('click', () => addRow({}, true));
+    document.getElementById('poSupplier').addEventListener('change', refreshVisibleRowRates);
 
     // Enter moves forward through the header fields; Shift+Enter goes backwards.
     form.addEventListener('keydown', event => {
@@ -467,6 +571,7 @@
 
     if (initialRows.length) initialRows.forEach(row => addRow(row));
     else addRow();
+    if (document.getElementById('poSupplier').value) refreshVisibleRowRates();
 
     // The generated PO number is prefilled; supplier is the first business decision.
     requestAnimationFrame(() => focusField(document.getElementById('poSupplier')));
