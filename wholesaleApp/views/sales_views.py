@@ -116,7 +116,13 @@ def get_product_sales_history(request, product_id):
     tenant = getattr(request, 'tenant', None)
     tenant_id = tenant.id if tenant else 0
     cache_key = make_cache_key('prod_sales_history', tenant_id, {'product_id': product_id})
-    cached_data = cache.get(cache_key)
+    # Redis/cache is an optimization only. If Redis restarts or drops a
+    # connection, sales history must still load from the database.
+    try:
+        cached_data = cache.get(cache_key)
+    except Exception:
+        cached_data = None
+
     if cached_data is not None:
         return JsonResponse(cached_data, safe=False)
 
@@ -143,7 +149,12 @@ def get_product_sales_history(request, product_id):
             'discount_percentage': float(item.discount_percentage),
             'total_amount': float(item.total_amount)
         })
-    cache.set(cache_key, data, timeout=60)
+
+    try:
+        cache.set(cache_key, data, timeout=60)
+    except Exception:
+        # Do not fail the API response when Redis is temporarily unavailable.
+        pass
     return JsonResponse(data, safe=False)
 
 
