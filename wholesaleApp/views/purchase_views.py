@@ -635,6 +635,78 @@ def purchase_entry_create(request):
             messages.error(request, upload_error)
             return redirect('purchase_entry_create')
 
+        # Optional source PO: a supplier invoice may fulfil a sent/partially
+        # received PO. Validate every linked line and prevent receiving more
+        # billed stock units than remain on that exact PO line.
+        source_po_id = (request.POST.get('purchase_order_id') or '').strip()
+        source_po = None
+        po_item_ids = request.POST.getlist('po_item_id[]')
+        if len(po_item_ids) < len(product_ids):
+            po_item_ids.extend([''] * (len(product_ids) - len(po_item_ids)))
+
+        po_items_by_id = {}
+        po_receipt_deltas = {}
+        if source_po_id:
+            if not source_po_id.isdigit():
+                messages.error(request, "Invalid Purchase Order selected.")
+                return redirect('purchase_entry_create')
+            source_po = get_object_or_404(
+                PurchaseOrder.objects.select_for_update(),
+                pk=int(source_po_id),
+                status__in=['Sent', 'Partially Received'],
+            )
+            if str(source_po.supplier_id) != str(supplier_id):
+                messages.error(request, "Selected Purchase Order does not belong to the selected supplier.")
+                return redirect('purchase_entry_create')
+            po_items_by_id = {
+                str(item.id): item
+                for item in PurchaseOrderItem.objects.select_for_update().filter(
+                    purchase_order=source_po
+                ).select_related('product')
+            }
+        elif any(value.strip() for value in po_item_ids):
+            messages.error(request, "Select the source Purchase Order before importing its items.")
+            return redirect('purchase_entry_create')
+
+        for row_index, po_item_id in enumerate(po_item_ids):
+            po_item_id = (po_item_id or '').strip()
+            if not po_item_id:
+                continue
+            po_item = po_items_by_id.get(po_item_id)
+            if not source_po or not po_item:
+                messages.error(request, f"Row {row_index + 1}: PO item does not belong to the selected Purchase Order.")
+                return redirect('purchase_entry_create')
+            if row_index >= len(product_ids) or str(product_ids[row_index]) != str(po_item.product_id):
+                messages.error(request, f"Row {row_index + 1}: imported medicine does not match its Purchase Order line.")
+                return redirect('purchase_entry_create')
+
+            try:
+                billed_qty = int(request.POST.getlist('quantity[]')[row_index])
+                unit_value = (request.POST.getlist('purchase_unit[]')[row_index] or 'STRIP').upper()
+                factor = max(1, int(po_item.product.strips_per_box or 1)) if unit_value == 'BOX' else 1
+                billed_stock_qty = billed_qty * factor
+                if billed_qty <= 0:
+                    raise ValueError
+            except (ValueError, TypeError, IndexError):
+                messages.error(request, f"Row {row_index + 1}: invalid received quantity for PO item.")
+                return redirect('purchase_entry_create')
+
+            po_receipt_deltas[po_item.id] = po_receipt_deltas.get(po_item.id, 0) + billed_stock_qty
+
+        for po_item_id, billed_stock_qty in po_receipt_deltas.items():
+            po_item = po_items_by_id[str(po_item_id)]
+            pending_qty = max(0, int(po_item.quantity) - int(po_item.received_quantity or 0))
+            if billed_stock_qty > pending_qty:
+                messages.error(
+                    request,
+                    f"{po_item.product.name}: invoice quantity ({billed_stock_qty} packs) exceeds the PO pending quantity ({pending_qty} packs)."
+                )
+                return redirect('purchase_entry_create')
+
+        if source_po and not po_receipt_deltas:
+            messages.error(request, "Import at least one outstanding Purchase Order item before saving this invoice.")
+            return redirect('purchase_entry_create')
+
         # Validate every batch expiry before creating the purchase header.
         # PurchaseEntryItem.expiry_date is a required DateField; an empty
         # browser input otherwise reaches the database as "" and raises 500.
@@ -664,6 +736,7 @@ def purchase_entry_create(request):
         
         # Create the purchase entry
         entry = PurchaseEntry.objects.create(
+            purchase_order=source_po,
             supplier_id=supplier_id,
             invoice_number=invoice_number,
             invoice_date=invoice_date,
@@ -722,7 +795,9 @@ def purchase_entry_create(request):
             rc_per_strip = rc_val
 
             PurchaseEntryItem.objects.create(
-                purchase_entry=entry, product=product, batch_number=batch_no,
+                purchase_entry=entry,
+                purchase_order_item=po_items_by_id.get((po_item_ids[i] or '').strip()) if source_po and (po_item_ids[i] or '').strip() else None,
+                product=product, batch_number=batch_no,
                 expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
                 sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
                 quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
@@ -740,6 +815,21 @@ def purchase_entry_create(request):
             batch.rate_c = rc_per_strip
             batch.save()
             
+        # Mark the billed quantity against each source PO line. Free quantity
+        # adds physical stock, but does not satisfy the supplier's ordered quantity.
+        if source_po:
+            for po_item_id, billed_stock_qty in po_receipt_deltas.items():
+                po_item = po_items_by_id[str(po_item_id)]
+                po_item.received_quantity = int(po_item.received_quantity or 0) + billed_stock_qty
+                po_item.save(update_fields=['received_quantity'])
+
+            remaining_po_qty = sum(
+                max(0, int(item.quantity) - int(item.received_quantity or 0))
+                for item in po_items_by_id.values()
+            )
+            source_po.status = 'Completed' if remaining_po_qty == 0 else 'Partially Received'
+            source_po.save(update_fields=['status', 'updated_at'])
+
         # 3. Update Supplier balance if Credit type
         if entry.payment_type == 'Credit':
             supplier = SupplierMaster.objects.get(id=supplier_id)
@@ -759,8 +849,24 @@ def purchase_entry_create(request):
         messages.success(request, f"Purchase Entry #{entry.invoice_number} recorded successfully! Stock added for {len(product_ids)} items.")
         return redirect('purchase_entry_list')
         
+    preselected_po = None
+    preselected_supplier_id = ''
+    preselected_supplier_name = ''
+    requested_po_id = (request.GET.get('po_id') or '').strip()
+    if requested_po_id.isdigit():
+        preselected_po = PurchaseOrder.objects.filter(
+            pk=int(requested_po_id),
+            status__in=['Sent', 'Partially Received'],
+        ).select_related('supplier').first()
+        if preselected_po:
+            preselected_supplier_id = str(preselected_po.supplier_id)
+            preselected_supplier_name = preselected_po.supplier.name
+
     context = {
         **_supplier_state_context(request, suppliers),
+        'preselected_po': preselected_po,
+        'preselected_supplier_id': preselected_supplier_id,
+        'preselected_supplier_name': preselected_supplier_name,
         'products': products,
         'companies': companies,
         'product_types': product_types,
