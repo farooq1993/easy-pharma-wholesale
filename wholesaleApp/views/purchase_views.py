@@ -288,6 +288,8 @@ def purchase_entry_create(request):
         rate_cs = request.POST.getlist('rate_c[]')
         quantities = request.POST.getlist('quantity[]')
         free_quantities = request.POST.getlist('free_quantity[]')
+        free_units = request.POST.getlist('free_unit[]')
+        purchase_units = request.POST.getlist('purchase_unit[]')
         discounts = request.POST.getlist('discount_percentage[]')
         totals = request.POST.getlist('total_amount[]')
         
@@ -306,24 +308,27 @@ def purchase_entry_create(request):
             total_val = Decimal(totals[i])
             
             product = ProductMaster.objects.get(pk=prod_id, is_deleted=False)
-            unit_value = (request.POST.getlist('purchase_unit[]')[i] if i < len(request.POST.getlist('purchase_unit[]')) else 'UNIT').upper()
+            unit_value = (purchase_units[i] if i < len(purchase_units) else 'STRIP').upper()
             purchase_unit = 'BOX' if unit_value == 'BOX' else 'STRIP'
+            free_unit_value = (free_units[i] if i < len(free_units) else purchase_unit).upper()
+            free_unit = 'BOX' if free_unit_value == 'BOX' else 'STRIP'
             strips_per_box = max(1, int(product.strips_per_box or 1))
-            factor = strips_per_box if purchase_unit == 'BOX' else 1
-            stock_qty = Decimal(qty + free_qty) * Decimal(factor)
-            # Rates are stored per strip; bill total remains based on entered unit rate.
-            pr_per_strip = pr_val / Decimal(factor)
-            # Sale Rate is already entered in its selling unit; do not tie it to purchase BOX conversion.
+            purchase_factor = strips_per_box if purchase_unit == 'BOX' else 1
+            free_factor = strips_per_box if free_unit == 'BOX' else 1
+            stock_qty = (Decimal(qty) * Decimal(purchase_factor)) + (Decimal(free_qty) * Decimal(free_factor))
+            # JS sends purchase/wholesale/rate-C rates normalized per strip.
+            # Do not divide them a second time here. MRP remains unchanged.
+            pr_per_strip = pr_val
             sr_per_strip = sr_val
-            wr_per_strip = wr_val / Decimal(factor)
-            rc_per_strip = rc_val / Decimal(factor)
+            wr_per_strip = wr_val
+            rc_per_strip = rc_val
 
             PurchaseEntryItem.objects.create(
                 purchase_entry=entry, product=product, batch_number=batch_no,
                 expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
                 sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
                 quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
-                free_unit=purchase_unit, strips_per_box_snapshot=strips_per_box,
+                free_unit=free_unit, strips_per_box_snapshot=strips_per_box,
                 stock_quantity=stock_qty, discount_percentage=disc_pct, total_amount=total_val
             )
 
@@ -474,6 +479,8 @@ def purchase_entry_edit(request, pk):
         rate_cs = request.POST.getlist('rate_c[]')
         quantities = request.POST.getlist('quantity[]')
         free_quantities = request.POST.getlist('free_quantity[]')
+        free_units = request.POST.getlist('free_unit[]')
+        purchase_units = request.POST.getlist('purchase_unit[]')
         discounts = request.POST.getlist('discount_percentage[]')
         totals = request.POST.getlist('total_amount[]')
         
@@ -492,24 +499,27 @@ def purchase_entry_edit(request, pk):
             total_val = Decimal(totals[i])
             
             product = ProductMaster.objects.get(pk=prod_id, is_deleted=False)
-            unit_value = (request.POST.getlist('purchase_unit[]')[i] if i < len(request.POST.getlist('purchase_unit[]')) else 'UNIT').upper()
+            unit_value = (purchase_units[i] if i < len(purchase_units) else 'STRIP').upper()
             purchase_unit = 'BOX' if unit_value == 'BOX' else 'STRIP'
+            free_unit_value = (free_units[i] if i < len(free_units) else purchase_unit).upper()
+            free_unit = 'BOX' if free_unit_value == 'BOX' else 'STRIP'
             strips_per_box = max(1, int(product.strips_per_box or 1))
-            factor = strips_per_box if purchase_unit == 'BOX' else 1
-            stock_qty = Decimal(qty + free_qty) * Decimal(factor)
-            # Rates are stored per strip; bill total remains based on entered unit rate.
-            pr_per_strip = pr_val / Decimal(factor)
-            # Sale Rate is already entered in its selling unit; do not tie it to purchase BOX conversion.
+            purchase_factor = strips_per_box if purchase_unit == 'BOX' else 1
+            free_factor = strips_per_box if free_unit == 'BOX' else 1
+            stock_qty = (Decimal(qty) * Decimal(purchase_factor)) + (Decimal(free_qty) * Decimal(free_factor))
+            # JS sends purchase/wholesale/rate-C rates normalized per strip.
+            # Do not divide them a second time here. MRP remains unchanged.
+            pr_per_strip = pr_val
             sr_per_strip = sr_val
-            wr_per_strip = wr_val / Decimal(factor)
-            rc_per_strip = rc_val / Decimal(factor)
+            wr_per_strip = wr_val
+            rc_per_strip = rc_val
 
             PurchaseEntryItem.objects.create(
                 purchase_entry=entry, product=product, batch_number=batch_no,
                 expiry_date=exp_date, mrp=mrp_val, purchase_rate=pr_per_strip,
                 sale_rate=sr_per_strip, wholesale_rate=wr_per_strip, rate_c=rc_per_strip,
                 quantity=qty, free_quantity=free_qty, purchase_unit=purchase_unit,
-                free_unit=purchase_unit, strips_per_box_snapshot=strips_per_box,
+                free_unit=free_unit, strips_per_box_snapshot=strips_per_box,
                 stock_quantity=stock_qty, discount_percentage=disc_pct, total_amount=total_val
             )
 
@@ -578,7 +588,8 @@ def purchase_entry_delete(request, pk):
                 purchase_rate=item.purchase_rate,
                 sale_rate=item.sale_rate
             )
-            batch.quantity -= (item.quantity + item.free_quantity)
+            old_stock_qty = item.stock_quantity or Decimal(item.quantity + item.free_quantity)
+            batch.quantity = max(Decimal('0'), batch.quantity - old_stock_qty)
             batch.save()
         except ProductBatch.DoesNotExist:
             pass
