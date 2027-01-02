@@ -1542,7 +1542,7 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         }
 
         const rawGrandTotal = effectiveTaxable + adjustedGstTotal;
-        const roundedGrandTotal = Math.round(rawGrandTotal);
+        const roundedGrandTotal = Math.round(rawGrandTotal * 100) / 100;
         const roundOff = roundedGrandTotal - rawGrandTotal;
         const totalDiscCombined = itemDiscountTotal + billDiscAmt;
 
@@ -2585,7 +2585,8 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
             const prate = parseFloat(item.purchase_rate) || 0;
             const mrp = parseFloat(item.mrp) || 0;
             const gst = parseFloat(item.gst_rate) || 0;
-            const lineTotal = (qty * prate) * (1 + gst / 100);
+            const discountPct = parseFloat(item.discount_percent) || 0;
+            const lineTotal = (qty * prate) * (1 - discountPct / 100) * (1 + gst / 100);
 
             tbody.insertAdjacentHTML('beforeend', `
                 <tr id="previewRow-${idx}">
@@ -2627,40 +2628,36 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
         recalculateScannedTableTotals();
     }
 
+    function getScannedRowAmounts(item, idx) {
+        const read = (id, fallback) => {
+            const el = document.getElementById(id);
+            return el && el.value !== '' ? Number(el.value) : Number(fallback || 0);
+        };
+        const qty = read(`scannedQty-${idx}`, item.quantity);
+        const rate = read(`scannedPrate-${idx}`, item.purchase_rate);
+        const gstPct = read(`scannedGst-${idx}`, item.gst_rate);
+        const discountPct = Number(item.discount_percent || 0);
+        const gross = qty * rate;
+        const discount = gross * discountPct / 100;
+        const taxable = Math.max(0, gross - discount);
+        const gst = taxable * gstPct / 100;
+        return { qty, gross, discount, taxable, gst, total: taxable + gst };
+    }
+
     function recalcScannedRowTotal(idx) {
-        const qtyEl = document.getElementById(`scannedQty-${idx}`);
-        const prateEl = document.getElementById(`scannedPrate-${idx}`);
-        const gstEl = document.getElementById(`scannedGst-${idx}`);
-
-        const qty = qtyEl ? (parseInt(qtyEl.value) || 0) : 0;
-        const prate = prateEl ? (parseFloat(prateEl.value) || 0) : 0;
-        const gst = gstEl ? (parseFloat(gstEl.value) || 0) : 0;
-        const lineTotal = (qty * prate) * (1 + gst / 100);
-
+        const amounts = getScannedRowAmounts(scannedItemRows[idx] || {}, idx);
         const totalCell = document.getElementById(`scannedTotal-${idx}`);
-        if (totalCell) {
-            totalCell.textContent = `₹${lineTotal.toFixed(2)}`;
-        }
+        if (totalCell) totalCell.textContent = `₹${amounts.total.toFixed(2)}`;
         recalculateScannedTableTotals();
     }
 
     function recalculateScannedTableTotals() {
-        let totalQty = 0;
-        let totalNet = 0;
-
+        let totalQty = 0, totalNet = 0;
         scannedItemRows.forEach((item, idx) => {
-            const qtyEl = document.getElementById(`scannedQty-${idx}`);
-            const prateEl = document.getElementById(`scannedPrate-${idx}`);
-            const gstEl = document.getElementById(`scannedGst-${idx}`);
-
-            const qty = qtyEl ? (parseInt(qtyEl.value) || 0) : (parseInt(item.quantity) || 0);
-            const prate = prateEl ? (parseFloat(prateEl.value) || 0) : (parseFloat(item.purchase_rate) || 0);
-            const gst = gstEl ? (parseFloat(gstEl.value) || 0) : (parseFloat(item.gst_rate) || 0);
-
-            totalQty += qty;
-            totalNet += (qty * prate) * (1 + gst / 100);
+            const amounts = getScannedRowAmounts(item, idx);
+            totalQty += amounts.qty;
+            totalNet += amounts.total;
         });
-
         const qtySpan = document.getElementById('previewTotalQty');
         const netSpan = document.getElementById('previewTotalNet');
         if (qtySpan) qtySpan.textContent = totalQty;
@@ -2681,42 +2678,37 @@ document.addEventListener('DOMContentLoaded', function () { const input=document
 
     function insertScannedRowToTable(item) {
         const pid = item.product_id;
-        if (!pid || !productCatalog[pid]) {
-            return false;
-        }
-
+        if (!pid || !productCatalog[pid]) return false;
         const prodName = item.product_name || productCatalog[pid].name || 'Matched product';
         const batch = item.batch_number || '';
         const expiryMask = item.expiry_date || '';
         const expiryReal = expiryMask ? resolveExpiryDate(expiryMask) : '';
-        const qty = item.quantity !== null && item.quantity !== undefined ? Math.max(0, parseInt(item.quantity) || 0) : 0;
-        const freeQty = item.free_quantity !== null && item.free_quantity !== undefined ? Math.max(0, parseInt(item.free_quantity) || 0) : 0;
-        const prate = item.purchase_rate !== null && item.purchase_rate !== undefined ? Math.max(0, parseFloat(item.purchase_rate) || 0) : 0;
-        const discPct = item.discount_percent !== null && item.discount_percent !== undefined ? (parseFloat(item.discount_percent) || 0) : 0;
-        const gstPct = item.gst_rate !== null && item.gst_rate !== undefined ? (parseFloat(item.gst_rate) || 0) : 0;
-        const mrp = item.mrp !== null && item.mrp !== undefined ? (parseFloat(item.mrp) || 0) : 0;
-        const wrate = item.wholesale_rate !== null && item.wholesale_rate !== undefined ? (parseFloat(item.wholesale_rate) || 0) : 0;
-        const srate = item.sale_rate !== null && item.sale_rate !== undefined ? (parseFloat(item.sale_rate) || 0) : 0;
-        const lineTotal = item.line_amount !== null && item.line_amount !== undefined
-            ? (parseFloat(item.line_amount) || 0)
-            : ((qty * prate) * (1 - discPct / 100) * (1 + gstPct / 100));
-
+        const qty = Math.max(0, parseInt(item.quantity, 10) || 0);
+        const freeQty = Math.max(0, parseInt(item.free_quantity, 10) || 0);
+        const prate = Math.max(0, Number(item.purchase_rate) || 0);
+        const discPct = Math.max(0, Number(item.discount_percent) || 0);
+        const gstPct = Math.max(0, Number(item.gst_rate) || 0);
+        const mrp = Math.max(0, Number(item.mrp) || 0);
+        const wrate = Math.max(0, Number(item.wholesale_rate) || 0);
+        const srate = Math.max(0, Number(item.sale_rate) || 0);
+        const purchaseUnit = 'STRIP';
+        const freeUnit = 'STRIP';
+        const gross = qty * prate;
+        const discount = gross * discPct / 100;
+        const taxable = gross - discount;
+        const gstAmount = taxable * gstPct / 100;
+        const lineTotal = taxable + gstAmount;
         const rowId = itemRowCounter++;
         const tableBody = document.querySelector("#invoiceTable tbody");
         if (!tableBody) return false;
-
         const rowHTML = `
-            <tr id="item-row-${rowId}" data-taxable="${(qty * prate * (1 - discPct / 100)).toFixed(2)}" data-discount="${(qty * prate * discPct / 100).toFixed(2)}" data-gst="${(lineTotal - qty * prate * (1 - discPct / 100)).toFixed(2)}" data-total="${lineTotal.toFixed(2)}">
+            <tr id="item-row-${rowId}" data-taxable="${gross.toFixed(2)}" data-discount="${discount.toFixed(2)}" data-gst="${gstAmount.toFixed(2)}" data-total="${lineTotal.toFixed(2)}" data-gstpct="${gstPct.toFixed(2)}">
                 <td class="text-start fw-bold">${prodName}<input type="hidden" name="product[]" value="${pid}"></td>
                 <td><code>${batch}</code><input type="hidden" name="batch_number[]" value="${batch}"></td>
                 <td>${expiryMask}<input type="hidden" name="expiry_date[]" value="${expiryReal || ''}"></td>
-                <td class="fw-bold">${qty} ${purchaseUnit}</td>
-                <td class="text-muted">+${freeQty}</td>
-                <td>${gstPct}%</td>
-                <td>₹${prate.toFixed(2)}</td>
-                <td>${discPct}%</td>
-                <td class="fw-semibold">₹${(qty * prate * (1 - discPct / 100)).toFixed(2)}</td>
-                <td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
+                <td class="fw-bold">${qty} ${purchaseUnit}</td><td class="text-muted">+${freeQty}</td>
+                <td>${gstPct}%</td><td>₹${prate.toFixed(2)}</td><td>${discPct}%</td>
+                <td class="fw-semibold">₹${taxable.toFixed(2)}</td><td>₹${wrate.toFixed(2)}</td><td>₹${srate.toFixed(2)}</td><td>₹${mrp.toFixed(2)}</td>
                 <td class="fw-bold text-success">₹${lineTotal.toFixed(2)}</td>
                 <td class="text-nowrap">
                     <input type="hidden" name="mrp[]" value="${mrp.toFixed(2)}">
